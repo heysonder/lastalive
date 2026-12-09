@@ -36,6 +36,8 @@ public class SessionInfo
     public EncoderKind Encoder { get; set; }
     public int Qp { get; set; }
     public bool IsRange { get; set; }
+    /// <summary>Seconds this PC's clock was ahead of real time while recording. Null until measured.</summary>
+    public double? ClockAheadSeconds { get; set; }
 }
 
 /// <summary>Watches for a match, records it, then cuts the clips once Riot publishes the kill timeline.</summary>
@@ -182,6 +184,8 @@ public class Engine
             Id = id, Dir = dir, Puuid = _riot.Puuid, StartedUtc = DateTime.UtcNow,
             Fps = _s.Fps, Codec = _s.Codec, Qp = _s.Qp, IsRange = _inRange,
         };
+        var started = _session;
+        _ = Task.Run(async () => started.ClockAheadSeconds = await ClockCheck.AheadSeconds());
         _encoders = null; _encoderIdx = 0; _failures = 0; _notInGameTicks = 0;
         Say(_inRange ? $"In the Range. Recording; press {_s.ManualClipHotkey} to save a moment." : "Match detected. Recording.");
 
@@ -396,8 +400,21 @@ public class Engine
             }
             Save(s);
 
+            // Riot's kill times are on Riot's clock; the recording is on this PC's. Line them up.
+            if (match != null && s.ClockAheadSeconds == null)
+            {
+                s.ClockAheadSeconds = await ClockCheck.AheadSeconds();
+                Save(s);
+            }
+            if (match != null)
+            {
+                Say(s.ClockAheadSeconds is double ahead
+                    ? Math.Abs(ahead) < 0.25 ? "This PC's clock matches real time."
+                      : $"This PC's clock is {Math.Abs(ahead):0.0} s {(ahead > 0 ? "ahead of" : "behind")} real time. Kill times are corrected for it."
+                    : "Couldn't reach a time server, so kill times assume this PC's clock is right.");
+            }
             DateTime? gameStart = match == null ? null
-                : DateTimeOffset.FromUnixTimeMilliseconds(match.GameStartMillis).UtcDateTime.AddSeconds(_s.SyncOffsetSeconds);
+                : DateTimeOffset.FromUnixTimeMilliseconds(match.GameStartMillis).UtcDateTime.AddSeconds(_s.SyncOffsetSeconds + (s.ClockAheadSeconds ?? 0));
             DateTime Wall(long ms) => gameStart!.Value.AddMilliseconds(ms);
 
             bool hasRounds = match != null && !match.HasRespawns; // deathmatch and other respawn modes have no rounds worth showing

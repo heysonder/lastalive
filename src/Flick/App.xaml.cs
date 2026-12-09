@@ -29,7 +29,7 @@ public partial class App : Application
         Settings = Settings.Load(SettingsPath);
         if (Settings.OutputFolder.Length == 0)
             Settings.OutputFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Flick");
-        if (Settings.Fps is not (60 or 120 or 240)) Settings.Fps = 60;
+        if (Settings.Fps is not (60 or 120 or 240 or 360 or 480)) Settings.Fps = 60;
         DispatcherUnhandledException += (_, args) =>
         {
             try { File.AppendAllText(Path.Combine(DataDir, "crash.log"), $"{DateTime.Now}: {args.Exception}\n\n"); } catch { }

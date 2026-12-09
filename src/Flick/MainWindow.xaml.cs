@@ -444,7 +444,7 @@ public partial class MainWindow : Window
             var updated = node.Deserialize<Settings>(Settings.Json)!;
             var prop = typeof(Settings).GetProperty(key)!;
             prop.SetValue(_s, prop.GetValue(updated));
-            if (_s.Fps is not (60 or 120 or 240)) _s.Fps = 60;
+            if (_s.Fps is not (60 or 120 or 240 or 360 or 480)) _s.Fps = 60;
             Save();
             if (key == "ManualClipHotkey") RegisterHotkey();
             if (key == "StartWithWindows") SetAutostart(_s.StartWithWindows);

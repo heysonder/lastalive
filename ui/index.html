@@ -277,7 +277,7 @@ function renderSettings() {
     <p class="note">${esc(display.text || "")}${display.text ? ". " : ""}This only matters on a 4:3 res. Change it and press Re-cut last match to redo the match you just played.</p>
     <h3>Video</h3>
     <div class="card">
-      ${row("Frame rate", seg("Fps", [[60, "60"], [120, "120"], [240, "240"]]))}
+      ${row("Frame rate", seg("Fps", [[60, "60"], [120, "120"], [240, "240"], [360, "360"], [480, "480"]]), "360 and 480 are for slow motion. A recording can't hold more frames than your monitor shows per second")}
       ${row("Quality", seg("Quality", [["Standard", "Standard"], ["High", "High"], ["Insane", "Insane"]]), "High is the same as OBS at CQP 19. Insane makes very large files.")}
       ${row("Format", seg("Codec", [["H264", "H.264"], ["Hevc", "HEVC"]]), "H.264 plays everywhere. HEVC makes smaller files.")}
       ${row("Game audio", sw("RecordAudio"), "Everything your headset plays, Discord included")}
@@ -307,7 +307,7 @@ function renderSettings() {
       ${row("Keep the full match too", sw("KeepFullMatch"))}
       ${row("Record in the Range", sw("RecordRange"), "Manual clips only. Nothing is kept unless you press the hotkey.")}
       ${row("Start with Windows", sw("StartWithWindows"))}
-      ${row("Shift clips", step("SyncOffsetSeconds"), "If clips land early or late, shift them and re-cut")}
+      ${row("Shift clips", step("SyncOffsetSeconds"), "Flick corrects for your PC clock on its own. If kills still land late in clips, raise this and re-cut")}
       ${row("Last session", `<button class="btn" data-send="recut">Re-cut last match</button>`, "Replaces the clips from the most recent match or Range session, using the settings as they are now. Older sessions can't be re-cut; their recordings are deleted to save space.")}
       ${row("Version " + esc(version || ""), `<button class="btn" data-send="update">Check for updates</button>`, "Flick updates itself when it isn't recording. The result shows in Activity.")}
       ${row("Timing problem?", `<button class="btn" data-send="debug">Make debug file</button>`, "Packs the last session's timing records and two of its clips into Flick-debug.zip in your clips folder")}
