@@ -29,7 +29,7 @@ public static class FfmpegArgs
         {
             case EncoderKind.Nvenc:
                 // 240 fps leaves ~4 ms per frame; p4 keeps the encoder ahead of the game.
-                a.AddRange(new[] { "-preset", live && fps > 120 ? "p4" : "p5", "-tune", "hq", "-rc", "constqp", "-qp", q });
+                a.AddRange(new[] { "-preset", live && fps > 240 ? "p1" : live && fps > 120 ? "p4" : "p5", "-tune", live && fps > 240 ? "ll" : "hq", "-rc", "constqp", "-qp", q });
                 break;
             case EncoderKind.Amf:
                 a.AddRange(new[] { "-usage", "transcoding", "-quality", live && fps > 120 ? "speed" : "balanced",
