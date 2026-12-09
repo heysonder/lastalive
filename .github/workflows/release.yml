@@ -1,0 +1,38 @@
+name: Release
+
+# Every push to main becomes a release. Running copies of Flick pick it up on their own.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: 0.1.${{ github.run_number }}
+      DOTNET_NOLOGO: 1
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Install ffmpeg (the tests cut real clips)
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Test
+        run: dotnet run --project tests/Flick.Tests
+      - name: Build Flick.exe
+        run: >
+          dotnet publish src/Flick -c Release -r win-x64 --self-contained
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -p:DebugType=none
+          -p:Version=$VERSION -o publish
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ github.event.head_commit.message }}
+        run: gh release create "v$VERSION" publish/Flick.exe --title "Flick $VERSION" --notes "${NOTES:-Manual build}"

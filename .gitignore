@@ -1,0 +1,8 @@
+bin/
+obj/
+publish/
+.DS_Store
+# design mockups use real gameplay clips; they stay on this machine
+ui/mockups/
+ui/font/*
+!ui/font/dm-sans.woff2

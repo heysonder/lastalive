@@ -1,0 +1,509 @@
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using Flick.Core;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Win32;
+
+namespace Flick;
+
+/// <summary>The window is a WebView showing ui/index.html. This class is the bridge between that page and the engine.</summary>
+public partial class MainWindow : Window
+{
+    readonly Settings _s = App.Settings;
+    readonly Engine _engine;
+    readonly CancellationTokenSource _cts = new();
+    readonly List<string> _log = new();
+    Task? _run;
+    bool _closing, _closed, _pageReady;
+    string _headline = "Ready", _detail = "";
+    bool _recording;
+    DisplayState? _display;
+    (WindowState, WindowStyle, ResizeMode)? _before;
+
+    const int HotkeyId = 0xF11C;
+    const int WM_HOTKEY = 0x0312;
+    const string AppHost = "app.flick", ClipsHost = "clips.flick";
+
+    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hWnd, int id, uint modifiers, uint vk);
+    [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+    IntPtr Hwnd => new WindowInteropHelper(this).Handle;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        _engine = new Engine(_s);
+        _engine.Status += (h, d, rec) => Dispatcher.BeginInvoke(() =>
+        {
+            if (_closing) return;
+            bool recChanged = rec != _recording;
+            _headline = h; _detail = d; _recording = rec;
+            Post(new { type = "status", headline = h, detail = d, recording = rec });
+            if (recChanged) { TintTitleBar(); RefreshDisplay(); }
+        });
+        _engine.Log += m => Dispatcher.BeginInvoke(() =>
+        {
+            _log.Add(m);
+            if (_log.Count > 400) _log.RemoveAt(0);
+            Post(new { type = "log", line = m });
+        });
+        _engine.ClipsChanged += () => Dispatcher.BeginInvoke(() => Post(new { type = "clips", clips = ListClips() }));
+        _engine.RecutFinished += n => Dispatcher.BeginInvoke(() => { if (n >= 0) Post(new { type = "recut", count = n }); });
+
+        SourceInitialized += (_, _) =>
+        {
+            HwndSource.FromHwnd(Hwnd)?.AddHook(WndProc);
+            RegisterHotkey();
+            TintTitleBar();
+        };
+        Loaded += async (_, _) =>
+        {
+            await StartPage();
+            _run = Task.Run(() => _engine.Run(_cts.Token));
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+            timer.Tick += (_, _) => { RefreshDisplay(); TryApplyUpdate(); };
+            timer.Start();
+            var updates = new DispatcherTimer { Interval = TimeSpan.FromMinutes(20) };
+            updates.Tick += (_, _) => _ = CheckForUpdate(false);
+            updates.Start();
+            _ = CheckForUpdate(false);
+        };
+        Closing += async (_, e) =>
+        {
+            if (_closed) return;
+            e.Cancel = true;
+            if (_closing) return;
+            if (_engine.Recording && MessageBox.Show("A match is being recorded. Quit anyway? The recording so far is kept, but no clips will be cut.",
+                    "Flick", MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+                return;
+            Post(new { type = "status", headline = "Closing", detail = "Finishing the recording.", recording = false });
+            _closing = true;
+            UnregisterHotKey(Hwnd, HotkeyId);
+            _cts.Cancel();
+            // Let the engine stop ffmpeg cleanly so the file is finalized.
+            if (_run != null) await Task.WhenAny(_run, Task.Delay(15000));
+            _closed = true;
+            Close();
+        };
+    }
+
+    // ---------- updates ----------
+
+    bool _checking;
+
+    async Task CheckForUpdate(bool asked)
+    {
+        if (_checking || _closing) return;
+        _checking = true;
+        try
+        {
+            var latest = await Updater.Latest();
+            if (latest == null) { if (asked) _engine.Note("Couldn't reach GitHub to check for updates."); return; }
+            if (latest.Value.version <= Updater.Current) { if (asked) _engine.Note($"Flick {Updater.Current} is the newest version."); return; }
+            if (!Updater.HasPending)
+            {
+                _engine.Note($"Downloading Flick {latest.Value.version}.");
+                await Updater.Download(latest.Value.url);
+            }
+            _engine.Note($"Flick {latest.Value.version} is ready. It installs itself as soon as nothing is being recorded or cut.");
+            TryApplyUpdate();
+        }
+        catch (Exception ex) { if (asked) _engine.Note("Update check failed: " + ex.Message); }
+        finally { _checking = false; }
+    }
+
+    async void TryApplyUpdate()
+    {
+        if (_closing || !Updater.HasPending || _engine.Busy) return;
+        _closing = true;
+        try
+        {
+            Post(new { type = "status", headline = "Updating", detail = "Restarting with the new version.", recording = false });
+            UnregisterHotKey(Hwnd, HotkeyId);
+            _cts.Cancel();
+            if (_run != null) await Task.WhenAny(_run, Task.Delay(15000));
+            Updater.ApplyAndRestart();
+            _closed = true;
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            // Couldn't swap the file (read-only folder, antivirus). Carry on with this version.
+            _closing = false;
+            _engine.Note("Couldn't install the update: " + ex.Message);
+            _run = Task.Run(() => _engine.Run(CancellationToken.None));
+            RegisterHotkey();
+        }
+    }
+
+    // ---------- page ----------
+
+    static string UiDir => Path.Combine(App.DataDir, "ui");
+
+    static void ExtractUi()
+    {
+        var asm = Assembly.GetExecutingAssembly();
+        foreach (var name in asm.GetManifestResourceNames().Where(n => n.StartsWith("ui/")))
+        {
+            string dest = Path.Combine(UiDir, name[3..].Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            using var src = asm.GetManifestResourceStream(name)!;
+            using var dst = File.Create(dest);
+            src.CopyTo(dst);
+        }
+    }
+
+    async Task StartPage()
+    {
+        try
+        {
+            ExtractUi();
+            Web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(24, 24, 37);
+            var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(App.DataDir, "webview"));
+            await Web.EnsureCoreWebView2Async(env);
+            var core = Web.CoreWebView2;
+            core.Settings.AreDefaultContextMenusEnabled = false;
+            core.Settings.IsStatusBarEnabled = false;
+            core.Settings.IsZoomControlEnabled = false;
+            core.SetVirtualHostNameToFolderMapping(AppHost, UiDir, CoreWebView2HostResourceAccessKind.Allow);
+            MapClipsFolder();
+            core.WebMessageReceived += (_, e) =>
+            {
+                try { OnPageMessage(e.WebMessageAsJson); } catch { }
+            };
+            // The page is ours alone; anything else opens in the normal browser.
+            core.NewWindowRequested += (_, e) => e.Handled = true;
+            // When the player asks for full screen, give it the whole monitor, not just the window.
+            core.ContainsFullScreenElementChanged += (_, _) =>
+            {
+                if (core.ContainsFullScreenElement)
+                {
+                    _before = (WindowState, WindowStyle, ResizeMode);
+                    WindowState = WindowState.Normal;
+                    WindowStyle = WindowStyle.None;
+                    ResizeMode = ResizeMode.NoResize;
+                    WindowState = WindowState.Maximized;
+                }
+                else if (_before is var (state, style, resize))
+                {
+                    WindowStyle = style;
+                    ResizeMode = resize;
+                    WindowState = state;
+                    _before = null;
+                    TintTitleBar();
+                }
+            };
+            core.Navigate($"https://{AppHost}/index.html");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Flick couldn't open its window. It needs Microsoft Edge WebView2, which ships with Windows 11 and is a free download from Microsoft for Windows 10.\n\n" + ex.Message, "Flick");
+        }
+    }
+
+    void MapClipsFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(_s.OutputFolder);
+            Web.CoreWebView2?.SetVirtualHostNameToFolderMapping(ClipsHost, _s.OutputFolder, CoreWebView2HostResourceAccessKind.Allow);
+        }
+        catch { }
+    }
+
+    void Post(object message)
+    {
+        if (!_pageReady || Web.CoreWebView2 == null) return;
+        try { Web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(message, Settings.Json)); } catch { }
+    }
+
+    object DisplayPayload()
+    {
+        var d = _display;
+        return d == null || d.Width == 0
+            ? new { text = "", stretched = false, capW = 0, capH = 0, natW = 0, natH = 0 }
+            : new { text = d.Describe(), stretched = d.Stretched, capW = d.Width, capH = d.Height, natW = d.NativeWidth, natH = d.NativeHeight };
+    }
+
+    void RefreshDisplay()
+    {
+        if (_closing) return;
+        try
+        {
+            var d = DisplayInfo.Current();
+            if (_display != null && d.Width == _display.Width && d.Height == _display.Height && d.Stretched == _display.Stretched && d.RefreshHz == _display.RefreshHz) return;
+            _display = d;
+            Post(new { type = "display", display = DisplayPayload() });
+        }
+        catch { }
+    }
+
+    List<object> ListClips()
+    {
+        var list = new List<object>();
+        try
+        {
+            if (!Directory.Exists(_s.OutputFolder)) return list;
+            string metaDir = Path.Combine(_s.OutputFolder, ".flick");
+            foreach (var f in new DirectoryInfo(_s.OutputFolder).GetFiles("*.mp4").OrderByDescending(f => f.LastWriteTimeUtc).Take(300))
+            {
+                string name = Path.GetFileNameWithoutExtension(f.Name);
+                ClipInfo? info = null;
+                try
+                {
+                    string side = Path.Combine(metaDir, name + ".json");
+                    if (File.Exists(side)) info = JsonSerializer.Deserialize<ClipInfo>(File.ReadAllText(side));
+                }
+                catch { }
+                bool thumb = File.Exists(Path.Combine(metaDir, name + ".jpg"));
+                list.Add(new
+                {
+                    name,
+                    file = f.FullName,
+                    url = $"https://{ClipsHost}/{Uri.EscapeDataString(f.Name)}",
+                    thumb = thumb ? $"https://{ClipsHost}/.flick/{Uri.EscapeDataString(name)}.jpg" : "",
+                    title = info?.Title ?? "",
+                    kind = info?.Kind ?? "",
+                    map = info?.Map ?? "",
+                    round = info?.Round ?? 0,
+                    when = (info?.WhenUtc ?? f.LastWriteTimeUtc).ToUniversalTime().ToString("o"),
+                    duration = info?.Duration ?? 0,
+                    kills = info?.Kills ?? new List<double>(),
+                    band = info?.Band,
+                    recut = info?.RecutUtc?.ToUniversalTime().ToString("o") ?? "",
+                });
+            }
+        }
+        catch { }
+        return list;
+    }
+
+    /// <summary>A clip path from the page is only trusted if it is an .mp4 directly inside the clips folder.</summary>
+    string? OwnClip(JsonElement m)
+    {
+        string file = m.TryGetProperty("file", out var f) ? f.GetString() ?? "" : "";
+        if (!file.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) || !File.Exists(file)) return null;
+        string dir = Path.GetDirectoryName(Path.GetFullPath(file)) ?? "";
+        return string.Equals(dir.TrimEnd('\\'), Path.GetFullPath(_s.OutputFolder).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) ? file : null;
+    }
+
+    async Task DeleteClip(string file)
+    {
+        // The player may still be letting go of the file.
+        for (int attempt = 0; attempt < 6; attempt++)
+        {
+            try
+            {
+                Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(file, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+                    Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+                string side = Path.Combine(_s.OutputFolder, ".flick", Path.GetFileNameWithoutExtension(file));
+                try { File.Delete(side + ".json"); File.Delete(side + ".jpg"); } catch { }
+                break;
+            }
+            catch (IOException) { await Task.Delay(300); }
+            catch { break; }
+        }
+        Post(new { type = "clips", clips = ListClips() });
+    }
+
+    void OnPageMessage(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var m = doc.RootElement;
+        switch (m.GetProperty("type").GetString())
+        {
+            case "ready":
+                _pageReady = true;
+                try { _display = DisplayInfo.Current(); } catch { }
+                Post(new
+                {
+                    type = "state", settings = _s, version = Updater.Current.ToString(),
+                    status = new { headline = _headline, detail = _detail, recording = _recording },
+                    display = DisplayPayload(), clips = ListClips(), log = _log,
+                });
+                break;
+            case "set":
+                ApplySetting(m.GetProperty("key").GetString() ?? "", m.GetProperty("value"));
+                break;
+            case "reveal":
+                if (OwnClip(m) is string shown) Process.Start("explorer.exe", $"/select,\"{shown}\"");
+                else
+                {
+                    Directory.CreateDirectory(_s.OutputFolder);
+                    Process.Start(new ProcessStartInfo(_s.OutputFolder) { UseShellExecute = true });
+                }
+                break;
+            case "copy":
+                if (OwnClip(m) is string copied)
+                    Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection { copied });
+                break;
+            case "delete":
+                if (OwnClip(m) is string gone) _ = DeleteClip(gone);
+                break;
+            case "update":
+                _ = CheckForUpdate(true);
+                break;
+            case "debug":
+                _ = ExportDebug();
+                break;
+            case "recut":
+                _ = _engine.ReprocessLast();
+                break;
+            case "browse":
+                var dlg = new OpenFolderDialog { Title = "Where should clips go?" };
+                if (dlg.ShowDialog(this) == true)
+                {
+                    _s.OutputFolder = dlg.FolderName;
+                    Save();
+                    MapClipsFolder();
+                    Post(new { type = "settings", settings = _s });
+                    Post(new { type = "clips", clips = ListClips() });
+                }
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Packs what is needed to work out a timing problem into one zip in the clips folder:
+    /// the last session's timing records and match record, the settings, the activity log, and two of its clips.
+    /// </summary>
+    async Task ExportDebug()
+    {
+        string zipPath = Path.Combine(_s.OutputFolder, "Flick-debug.zip");
+        var log = _log.ToList();
+        try
+        {
+            await Task.Run(() =>
+            {
+                if (File.Exists(zipPath)) File.Delete(zipPath);
+                using var zip = System.IO.Compression.ZipFile.Open(zipPath, System.IO.Compression.ZipArchiveMode.Create);
+                void Add(string file, string name) { try { zip.CreateEntryFromFile(file, name); } catch { } }
+
+                var entry = zip.CreateEntry("activity.txt");
+                using (var w = new StreamWriter(entry.Open())) foreach (var line in log) w.WriteLine(line);
+                if (File.Exists(App.SettingsPath)) Add(App.SettingsPath, "settings.json");
+
+                string root = Path.Combine(_s.OutputFolder, ".sessions");
+                string? session = Directory.Exists(root)
+                    ? Directory.GetDirectories(root).OrderByDescending(d => d).FirstOrDefault(d => File.Exists(Path.Combine(d, "session.json")))
+                    : null;
+                if (session == null) return;
+                foreach (var f in Directory.GetFiles(session))
+                    if (f.EndsWith(".json") || f.EndsWith(".csv")) Add(f, "session/" + Path.GetFileName(f));
+
+                // Clip names begin with the session's start time, to the minute.
+                string id = Path.GetFileName(session);
+                string stamp = id.Length >= 16 ? id[..16] : id;
+                string meta = Path.Combine(_s.OutputFolder, ".flick");
+                var clips = new DirectoryInfo(_s.OutputFolder).GetFiles(stamp + "*.mp4").OrderBy(f => f.Length).ToList();
+                foreach (var c in clips)
+                {
+                    string side = Path.Combine(meta, Path.GetFileNameWithoutExtension(c.Name) + ".json");
+                    if (File.Exists(side)) Add(side, "clips/" + Path.GetFileName(side));
+                }
+                long budget = 200L << 20;
+                foreach (var c in clips.Take(2))
+                {
+                    if (c.Length > budget) break;
+                    budget -= c.Length;
+                    Add(c.FullName, "clips/" + c.Name);
+                }
+            });
+            Process.Start("explorer.exe", $"/select,\"{zipPath}\"");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Couldn't make the debug file: " + ex.Message, "Flick");
+        }
+    }
+
+    static readonly HashSet<string> PageSettable = new()
+    {
+        "Fps", "Quality", "Codec", "Aspect", "RecordAudio", "ClipKills", "ClipClutches", "MinKillsPerClip",
+        "KillPreSeconds", "KillPostSeconds", "KillMergeGapSeconds", "ClutchPreSeconds", "ClutchPostSeconds", "MinClutchEnemies", "AutoClipDeathmatch",
+        "KeepFullMatch", "RecordRange", "HotkeySound", "SyncOffsetSeconds", "ManualClipHotkey", "ManualClipSeconds", "StartWithWindows",
+    };
+
+    void ApplySetting(string key, JsonElement value)
+    {
+        if (!PageSettable.Contains(key)) return;
+        try
+        {
+            var node = JsonSerializer.SerializeToNode(_s, Settings.Json)!.AsObject();
+            node[key] = JsonNode.Parse(value.GetRawText());
+            var updated = node.Deserialize<Settings>(Settings.Json)!;
+            var prop = typeof(Settings).GetProperty(key)!;
+            prop.SetValue(_s, prop.GetValue(updated));
+            if (_s.Fps is not (60 or 120 or 240)) _s.Fps = 60;
+            Save();
+            if (key == "ManualClipHotkey") RegisterHotkey();
+            if (key == "StartWithWindows") SetAutostart(_s.StartWithWindows);
+        }
+        catch
+        {
+            Post(new { type = "settings", settings = _s }); // put the page back in step
+        }
+    }
+
+    void Save() { try { _s.Save(App.SettingsPath); } catch { } }
+
+    // ---------- window ----------
+
+    IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WM_HOTKEY && wParam.ToInt32() == HotkeyId)
+        {
+            // In a full-screen game a sound is the only way to tell the key press landed.
+            bool marked = _engine.Bookmark();
+            if (marked && _s.HotkeySound) { try { System.Media.SystemSounds.Asterisk.Play(); } catch { } }
+            handled = true;
+        }
+        return IntPtr.Zero;
+    }
+
+    void RegisterHotkey()
+    {
+        if (Hwnd == IntPtr.Zero) return;
+        UnregisterHotKey(Hwnd, HotkeyId);
+        if (Enum.TryParse<Key>(_s.ManualClipHotkey.Trim(), true, out var key) && key != Key.None)
+            RegisterHotKey(Hwnd, HotkeyId, 0x4000 /* no auto-repeat */, (uint)KeyInterop.VirtualKeyFromKey(key));
+    }
+
+    /// <summary>Colors the title bar to match the top of the page (Windows 11; ignored on older versions).</summary>
+    void TintTitleBar()
+    {
+        try
+        {
+            if (Hwnd == IntPtr.Zero) return;
+            int on = 1;
+            DwmSetWindowAttribute(Hwnd, 20 /* dark mode */, ref on, sizeof(int));
+            int caption = 0x00251818; // COLORREF is 0x00BBGGRR
+            DwmSetWindowAttribute(Hwnd, 35 /* caption color */, ref caption, sizeof(int));
+            int text = 0x00F4D6CD;
+            DwmSetWindowAttribute(Hwnd, 36 /* text color */, ref text, sizeof(int));
+        }
+        catch { }
+    }
+
+    static void SetAutostart(bool on)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true);
+            if (key == null) return;
+            if (on && Environment.ProcessPath is string exe) key.SetValue("Flick", $"\"{exe}\"");
+            else key.DeleteValue("Flick", false);
+        }
+        catch { }
+    }
+}

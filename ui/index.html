@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flick</title>
+<style>
+@font-face { font-family: "Flick Sans"; src: url("font/dm-sans.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+:root {
+  /* Catppuccin Mocha */
+  --crust:#11111b; --mantle:#181825; --base:#1e1e2e; --s0:#313244; --s1:#45475a; --s2:#585b70;
+  --ov0:#6c7086; --sub0:#a6adc8; --sub1:#bac2de; --text:#cdd6f4;
+  --green:#a6e3a1; --yellow:#f9e2af; --peach:#fab387; --red:#f38ba8; --mauve:#cba6f7;
+  --accent: var(--peach);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body { font-family: "Flick Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-size: 14px; line-height: 1.45; color: var(--text);
+  background: var(--mantle); overflow: hidden; -webkit-user-select: none; user-select: none; cursor: default; display: grid; grid-template-rows: auto 1fr; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+::-webkit-scrollbar { width: 10px; } ::-webkit-scrollbar-thumb { background: var(--s0); border-radius: 99px; border: 2px solid transparent; background-clip: padding-box; }
+
+header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 14px 28px; gap: 16px; }
+.mark { font-weight: 800; font-size: 19px; letter-spacing: -.02em; }
+.tabs { display: inline-flex; background: var(--crust); border-radius: 10px; padding: 3px; }
+.tabs button { padding: 6px 22px; border-radius: 8px; font-weight: 600; color: var(--sub0); }
+.tabs button.on { background: var(--s0); color: var(--text); }
+.status { justify-self: end; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--sub0); min-width: 0; padding: 5px 10px; border-radius: 8px; }
+.status:hover { background: var(--s0); }
+.status i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex: none; }
+.status b { font-weight: 600; color: var(--text); white-space: nowrap; }
+.status span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.rec .status i { background: var(--red); animation: blink 1.2s steps(2, jump-none) infinite; }
+body.rec .status b { color: var(--red); }
+body.busy .status i { background: var(--yellow); }
+@keyframes blink { 50% { opacity: .2; } }
+
+main { overflow-y: auto; background: var(--base); border-radius: 18px 18px 0 0; margin: 0 10px; padding: 26px 0 60px; }
+.col { max-width: 900px; margin: 0 auto; padding: 0 28px; }
+h2 { font-size: 22px; font-weight: 700; letter-spacing: -.02em; margin: 26px 0 8px; display: flex; align-items: baseline; gap: 10px; }
+h2:first-child { margin-top: 0; } h2 small { font-size: 13px; font-weight: 500; color: var(--ov0); letter-spacing: 0; }
+
+/* clip rows */
+.rowc { border-radius: 12px; }
+.rowc > button { display: grid; grid-template-columns: 168px 1fr 60px; gap: 18px; align-items: center; width: 100%; padding: 8px; border-radius: 12px; }
+.rowc > button:hover { background: var(--mantle); }
+.thumb { width: 168px; aspect-ratio: 16/9; border-radius: 8px; background: var(--crust); overflow: hidden; display: block; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rowc .title { font-size: 20px; font-weight: 700; letter-spacing: -.01em; line-height: 1.15; }
+.rowc .meta { color: var(--ov0); font-size: 13px; }
+.rowc .tag { display: inline-block; vertical-align: 3px; margin-left: 10px; font-size: 11.5px; font-weight: 700; letter-spacing: 0; padding: 2px 8px; border-radius: 99px; background: color-mix(in srgb, var(--green) 22%, transparent); color: var(--green); }
+.rowc .dur { color: var(--sub0); font-variant-numeric: tabular-nums; font-size: 13px; text-align: right; }
+.rowc.clutch .title { color: var(--mauve); } .rowc.ace .title { color: var(--yellow); }
+/* the open clip sits on one card of its own, lifted off the list */
+.rowc.open { background: var(--mantle); border-radius: 16px; padding: 8px 8px 4px; margin: 10px -8px 14px; }
+.rowc .expand { padding: 8px 8px 14px; }
+.empty { padding: 60px 0; max-width: 40ch; }
+.empty p:first-child { font-size: 22px; font-weight: 700; letter-spacing: -.02em; } .empty p + p { color: var(--sub0); margin-top: 6px; }
+
+/* player */
+.player video { width: 100%; aspect-ratio: 16/9; background: #000; border-radius: 10px; display: block; }
+.controls { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.controls .pp { width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: var(--crust); font-weight: 800; text-align: center; flex: none; }
+.controls time { font-variant-numeric: tabular-nums; color: var(--sub0); font-size: 13px; flex: none; }
+.tl { position: relative; height: 44px; cursor: pointer; flex: 1; }
+.tl .track { position: absolute; left: 0; right: 0; top: 19px; height: 6px; border-radius: 99px; background: var(--s0); }
+.tl .fill { position: absolute; left: 0; top: 19px; height: 6px; border-radius: 99px; background: var(--sub1); }
+.tl .band { position: absolute; top: 19px; height: 6px; background: color-mix(in srgb, var(--mauve) 45%, var(--s0)); }
+.tl .band::after { content: "last alive"; position: absolute; left: 0; top: 11px; font-size: 11px; font-weight: 600; color: var(--mauve); white-space: nowrap; }
+.tl .chip { position: absolute; top: 11px; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; background: var(--red); color: var(--crust);
+  font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 3px var(--mantle); z-index: 2; }
+.tl .chip:hover { transform: scale(1.15); }
+.tl .head { position: absolute; top: 12px; width: 3px; height: 20px; margin-left: -1.5px; border-radius: 2px; background: var(--text); z-index: 3; pointer-events: none; }
+.controls .fs { width: 34px; height: 34px; border-radius: 8px; flex: none; display: flex; align-items: center; justify-content: center; color: var(--sub0); }
+.controls .fs:hover { background: var(--s0); color: var(--text); }
+.controls .fs svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* full screen: the video fills the screen and the timeline with its kill markers stays underneath */
+.player:fullscreen { background: #000; display: flex; flex-direction: column; padding: 0 0 14px; }
+.player:fullscreen video { flex: 1; min-height: 0; aspect-ratio: auto; border-radius: 0; object-fit: contain; }
+.player:fullscreen .controls { padding: 0 20px; }
+.player:fullscreen .killlist { padding: 0 20px; }
+.player:fullscreen .actions { display: none; }
+.player:fullscreen .tl .chip { box-shadow: 0 0 0 3px #000; }
+.killlist { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.killlist button { font-size: 12.5px; font-weight: 600; padding: 4px 10px; border-radius: 99px; background: var(--s0); color: var(--sub1); }
+.killlist button b { display: inline-flex; width: 16px; height: 16px; border-radius: 50%; background: var(--red); color: var(--crust); font-size: 10.5px; font-weight: 800; align-items: center; justify-content: center; margin-right: 6px; }
+.killlist button:hover { background: var(--s1); color: var(--text); }
+.actions { display: flex; gap: 8px; margin-top: 14px; justify-content: flex-end; }
+.btn { padding: 7px 14px; border-radius: 8px; background: var(--s0); font-weight: 600; font-size: 13px; flex: none; }
+.btn:hover { background: var(--s1); } .btn.danger:hover { background: var(--red); color: var(--crust); }
+
+/* settings */
+.set { max-width: 640px; margin: 0 auto; }
+.set h3 { font-size: 13px; font-weight: 600; color: var(--sub0); margin: 26px 0 8px; }
+.set h3:first-child { margin-top: 0; }
+.set .card { background: var(--mantle); border-radius: 12px; padding: 4px 16px; }
+.set .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 11px 0; border-top: 1px solid var(--s0); min-height: 48px; }
+.set .row:first-child { border-top: 0; }
+.set .row small { display: block; color: var(--ov0); font-size: 12.5px; word-break: break-word; }
+.seg { display: inline-flex; background: var(--crust); border-radius: 9px; padding: 3px; flex: none; }
+.seg button { padding: 5px 12px; border-radius: 7px; font-weight: 600; font-size: 13px; color: var(--sub0); white-space: nowrap; }
+.seg button.on { background: var(--accent); color: var(--crust); }
+.sw { width: 40px; height: 22px; border-radius: 99px; background: var(--s1); position: relative; flex: none; }
+.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--text); transition: transform .15s; }
+.sw.on { background: var(--accent); } .sw.on::after { transform: translateX(18px); background: var(--crust); }
+.step { display: inline-flex; align-items: center; background: var(--crust); border-radius: 8px; flex: none; }
+.step button { width: 28px; height: 28px; text-align: center; color: var(--sub0); font-weight: 700; } .step button:hover { color: var(--text); }
+.step output { min-width: 48px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+.key { background: var(--crust); border-radius: 7px; padding: 5px 12px; font-weight: 700; box-shadow: inset 0 -2px 0 var(--s0); flex: none; min-width: 52px; text-align: center; }
+.key.listening { background: var(--accent); color: var(--crust); box-shadow: none; }
+.shapes { display: flex; gap: 10px; padding: 12px 0; }
+.shapes button { flex: 1; border-radius: 10px; padding: 12px; background: var(--crust); border: 2px solid transparent; }
+.shapes button.on { border-color: var(--accent); }
+.shapes .pic { height: 62px; display: flex; align-items: center; justify-content: center; margin-bottom: 10px; }
+.shapes .fr { background: #000; display: flex; align-items: center; justify-content: center; border-radius: 3px; overflow: hidden; height: 62px; }
+.shapes .im { background: var(--s1); display: flex; align-items: center; justify-content: center; }
+.shapes .im::before { content: ""; width: 26px; height: 26px; border-radius: 50%; border: 4px solid var(--accent); }
+.shapes b { display: block; font-size: 13.5px; } .shapes span { font-size: 12px; color: var(--ov0); line-height: 1.3; display: block; }
+.note { color: var(--ov0); font-size: 12.5px; margin-top: 8px; }
+
+/* activity */
+.drawer { position: fixed; inset: 0 0 0 auto; width: min(440px, 90vw); background: var(--crust); padding: 22px 24px; transform: translateX(100%); transition: transform .2s ease-out; display: flex; flex-direction: column; z-index: 5; }
+.drawer.open { transform: none; box-shadow: -30px 0 80px rgba(0,0,0,.5); }
+.drawer header { display: flex; justify-content: space-between; align-items: baseline; padding: 0 0 12px; }
+.drawer h2 { margin: 0; }
+.drawer ol { list-style: none; overflow-y: auto; flex: 1; -webkit-user-select: text; user-select: text; cursor: text; }
+.drawer li { padding: 8px 0; border-top: 1px solid var(--s0); font-size: 13px; display: grid; grid-template-columns: 62px 1fr; gap: 8px; color: var(--sub1); }
+.drawer li time { color: var(--ov0); font-variant-numeric: tabular-nums; }
+.toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--text); color: var(--crust); font-weight: 600; padding: 8px 16px; border-radius: 99px; z-index: 9; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="mark">flick</div>
+  <div class="tabs"><button class="on" data-p="clips">Clips</button><button data-p="settings">Settings</button></div>
+  <button class="status" id="status" title="Show activity"><i></i><b id="headline">Ready</b><span id="detail"></span></button>
+</header>
+<main><div class="col" id="clips"></div><div class="col" id="settings" hidden></div></main>
+<aside class="drawer" id="drawer"><header><h2>Activity</h2><button class="btn" id="drawerClose">Close</button></header><ol id="log"></ol></aside>
+
+<script>
+const host = window.chrome && window.chrome.webview;
+const send = m => host ? host.postMessage(m) : console.log("to host", m);
+const $ = id => document.getElementById(id);
+const el = html => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmt = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+let S = {}, display = {}, clips = [], logLines = [], openFile = null, version = "";
+
+function toast(text) { document.querySelector(".toast")?.remove(); const t = el(`<div class="toast">${esc(text)}</div>`); document.body.append(t); setTimeout(() => t.remove(), 2200); }
+
+// ---------- clips ----------
+// Clips cut before kill markers existed only have a file name to go on.
+function fromName(name) {
+  const m = name.match(/^\d{4}-\d\d-\d\d_\d\d-\d\d_([^_]+)_(.*)$/);
+  if (!m) return { title: name, kind: "kill", map: "", round: 0 };
+  let rest = m[2], round = 0; const r = rest.match(/^R(\d+)_(.*)$/); if (r) { round = +r[1]; rest = r[2]; }
+  rest = rest.replace(/_(\d+)$/, "");
+  if (/^CLUTCH_/.test(rest)) return { title: "Clutch " + rest.slice(7), kind: "clutch", map: m[1], round };
+  if (rest === "ACE") return { title: "Ace", kind: "ace", map: m[1], round };
+  if (/^MARK/.test(rest)) return { title: "Manual", kind: "manual", map: m[1], round };
+  if (/^FULL/.test(rest)) return { title: "Full match", kind: "full", map: m[1], round };
+  return { title: rest, kind: "kill", map: m[1], round };
+}
+function normal(c) {
+  const f = fromName(c.name);
+  const kind = c.title === "Ace" ? "ace" : (c.kind || f.kind);
+  return { ...c, title: c.title || f.title, kind, map: c.map || f.map, round: c.round || f.round, kills: c.kills || [], when: new Date(c.when) };
+}
+function groupOf(d) {
+  const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(new Date()) - day(d)) / 86400000);
+  return diff <= 0 ? "Today" : diff === 1 ? "Yesterday" : diff <= 30 ? "Last 30 days" : "Older";
+}
+function metaLine(c, g) {
+  const time = c.when.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const date = g === "Today" || g === "Yesterday" ? time : c.when.toLocaleDateString([], { month: "short", day: "numeric" }) + ", " + time;
+  return [c.map, c.round ? "round " + c.round : "", date].filter(Boolean).join(", ");
+}
+function player(c) {
+  const dur = c.duration || 0;
+  const pct = t => dur ? Math.min(100, Math.max(0, t / dur * 100)) : 0;
+  const band = c.band && dur ? `<span class="band" style="left:${pct(c.band[0])}%;width:${pct(c.band[1]) - pct(c.band[0])}%"></span>` : "";
+  const p = el(`<div class="player">
+    <video src="${esc(c.url)}" ${c.thumb ? `poster="${esc(c.thumb)}"` : ""} preload="metadata"></video>
+    <div class="controls"><button class="pp" aria-label="Play">▶</button>
+      <div class="tl"><span class="track"></span><span class="fill"></span>${band}${c.kills.map((k, i) => `<span class="chip" data-t="${k}" title="Kill ${i + 1} at ${fmt(k)}" style="left:${pct(k)}%">${i + 1}</span>`).join("")}<span class="head"></span></div>
+      <time></time><button class="fs" aria-label="Full screen" title="Full screen (F)"><svg viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button></div>
+    <div class="killlist">${c.kills.map((k, i) => `<button data-t="${k}"><b>${i + 1}</b>Kill at ${fmt(k)}</button>`).join("")}</div>
+    <div class="actions"><button class="btn" data-act="reveal">Show in folder</button><button class="btn" data-act="copy">Copy file</button><button class="btn danger" data-act="delete">Delete</button></div>
+  </div>`);
+  const v = p.querySelector("video"), tl = p.querySelector(".tl"), fill = p.querySelector(".fill"), head = p.querySelector(".head"), time = p.querySelector("time"), pp = p.querySelector(".pp");
+  const total = () => v.duration && isFinite(v.duration) ? v.duration : dur;
+  const draw = () => { const f = total() ? v.currentTime / total() : 0; fill.style.width = f * 100 + "%"; head.style.left = f * 100 + "%"; time.textContent = `${fmt(v.currentTime)} / ${fmt(total())}`; pp.textContent = v.paused ? "▶" : "❚❚"; };
+  const seek = t => { v.currentTime = Math.max(0, t - 2); v.play().catch(() => {}); }; // start two seconds before the kill
+  v.ontimeupdate = v.onplay = v.onpause = v.onloadedmetadata = draw;
+  pp.onclick = v.onclick = () => v.paused ? v.play().catch(() => {}) : v.pause();
+  const full = () => document.fullscreenElement ? document.exitFullscreen() : p.requestFullscreen().catch(() => {});
+  p.querySelector(".fs").onclick = full;
+  v.ondblclick = full;
+  p.tabIndex = -1;
+  p.onkeydown = e => { if (e.key === "f" || e.key === "F") full(); if (e.key === " ") { e.preventDefault(); pp.onclick(); } };
+  tl.onclick = e => { const chip = e.target.closest(".chip"); if (chip) return seek(+chip.dataset.t); const r = tl.getBoundingClientRect(); v.currentTime = (e.clientX - r.left) / r.width * total(); };
+  p.querySelectorAll(".killlist button").forEach(b => b.onclick = () => seek(+b.dataset.t));
+  p.querySelectorAll("[data-act]").forEach(b => b.onclick = () => {
+    const act = b.dataset.act;
+    if (act === "delete") { v.pause(); v.removeAttribute("src"); v.load(); openFile = null; }
+    send({ type: act, file: c.file });
+    if (act === "copy") toast("Copied. Paste it into Discord or a folder.");
+    if (act === "delete") { clips = clips.filter(x => x.file !== c.file); renderClips(); toast("Moved to the Recycle Bin"); }
+  });
+  draw();
+  return p;
+}
+function renderClips() {
+  const root = $("clips"); root.innerHTML = "";
+  if (!clips.length) {
+    root.append(el(`<div class="empty"><p>No clips yet</p><p>Leave Flick open and play a match. Your kills and clutches show up here about a minute after it ends. Press ${esc(S.ManualClipHotkey || "F9")} in a match to save a moment yourself.</p></div>`));
+    return;
+  }
+  const all = clips.map(normal);
+  for (const g of ["Today", "Yesterday", "Last 30 days", "Older"]) {
+    const list = all.filter(c => groupOf(c.when) === g);
+    if (!list.length) continue;
+    root.append(el(`<h2>${g}<small>${list.length === 1 ? "1 clip" : list.length + " clips"}</small></h2>`));
+    for (const c of list) {
+      const row = el(`<div class="rowc ${esc(c.kind)}"><button><span class="thumb">${c.thumb ? `<img src="${esc(c.thumb)}" alt="" onerror="this.remove()">` : ""}</span><div><div class="title">${esc(c.title)}${c.recut ? `<span class="tag" title="Made again by Re-cut last match">Re-cut ${esc(new Date(c.recut).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }))}</span>` : ""}</div><div class="meta">${esc(metaLine(c, g))}</div></div><span class="dur">${c.duration ? fmt(c.duration) : ""}</span></button></div>`);
+      const open = () => { const ex = el(`<div class="expand"></div>`); ex.append(player(c)); row.append(ex); row.classList.add("open"); openFile = c.file; };
+      row.firstChild.onclick = () => {
+        const was = row.classList.contains("open");
+        document.querySelectorAll(".rowc.open").forEach(r => { r.classList.remove("open"); r.querySelector(".expand")?.remove(); });
+        openFile = null;
+        if (!was) { open(); row.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+      };
+      root.append(row);
+      if (c.file && c.file === openFile) open(); // keep the open clip open when the list refreshes
+    }
+  }
+}
+
+// ---------- settings ----------
+const SHAPES = [
+  ["Wide", "16:9, no bars", "Valorant's black bars cropped off. Not stretched.", 110, 110, 62, 1],
+  ["Native", "True 4:3", "The raw frame, bars and all. Not stretched.", 83, 83, 47, 1],
+  ["Stretched", "Stretched", "What you see on your monitor.", 110, 83, 47, 1.33],
+];
+const STEPS = {
+  KillPreSeconds: { min: 0, max: 60, unit: "s" }, KillPostSeconds: { min: 0, max: 60, unit: "s" }, KillMergeGapSeconds: { min: 0, max: 60, unit: "s" },
+  MinKillsPerClip: { min: 1, max: 5, unit: "K" }, ClutchPreSeconds: { min: 0, max: 60, unit: "s" }, ClutchPostSeconds: { min: 0, max: 60, unit: "s" },
+  MinClutchEnemies: { min: 1, max: 5, show: v => "1v" + v }, ManualClipSeconds: { min: 5, max: 300, by: 5, unit: "s" },
+  SyncOffsetSeconds: { min: -120, max: 120, by: 0.5, unit: "s", signed: true },
+};
+const showStep = (k, v) => { const r = STEPS[k]; if (r.show) return r.show(v); const n = Math.round(v * 100) / 100; return (r.signed && n > 0 ? "+" : "") + n + r.unit; };
+function set(key, value) { S[key] = value; send({ type: "set", key, value }); renderSettings(); }
+function keyName(e) {
+  const c = e.code;
+  if (/^F\d+$/.test(c)) return c;
+  if (/^Key[A-Z]$/.test(c)) return c.slice(3);
+  if (/^Digit\d$/.test(c)) return "D" + c.slice(5);
+  if (/^Numpad\d$/.test(c)) return "NumPad" + c.slice(6);
+  return ({ Insert: "Insert", Home: "Home", End: "End", PageUp: "PageUp", PageDown: "PageDown", Delete: "Delete", Pause: "Pause", ScrollLock: "Scroll", Backquote: "Oem3" })[c] || S.ManualClipHotkey;
+}
+function renderSettings() {
+  const seg = (k, opts) => `<div class="seg" data-key="${k}">${opts.map(([v, label]) => `<button data-v="${v}" class="${String(S[k]) === String(v) ? "on" : ""}">${label}</button>`).join("")}</div>`;
+  const sw = k => `<button class="sw ${S[k] ? "on" : ""}" role="switch" aria-checked="${!!S[k]}" data-key="${k}"></button>`;
+  const step = k => `<div class="step" data-key="${k}"><button data-d="-1" aria-label="Less">−</button><output>${showStep(k, +S[k] || 0)}</output><button data-d="1" aria-label="More">+</button></div>`;
+  const row = (label, ctl, sub) => `<div class="row"><div>${label}${sub ? `<small>${sub}</small>` : ""}</div>${ctl}</div>`;
+  const scroll = document.querySelector("main").scrollTop;
+  const root = $("settings"); root.innerHTML = "";
+  const s = el(`<div class="set">
+    <h3>How clips are saved</h3>
+    <div class="card"><div class="shapes">${SHAPES.map(([v, name, sub, fw, iw, ih, sx]) =>
+      `<button data-shape="${v}" class="${S.Aspect === v ? "on" : ""}"><div class="pic"><div class="fr" style="width:${fw}px"><div class="im" style="width:${iw}px;height:${ih}px;transform:scaleX(${sx})"></div></div></div><b>${name}</b><span>${sub}</span></button>`).join("")}</div></div>
+    <p class="note">${esc(display.text || "")}${display.text ? ". " : ""}This only matters on a 4:3 res. Change it and press Re-cut last match to redo the match you just played.</p>
+    <h3>Video</h3>
+    <div class="card">
+      ${row("Frame rate", seg("Fps", [[60, "60"], [120, "120"], [240, "240"]]))}
+      ${row("Quality", seg("Quality", [["Standard", "Standard"], ["High", "High"], ["Insane", "Insane"]]), "High is the same as OBS at CQP 19. Insane makes very large files.")}
+      ${row("Format", seg("Codec", [["H264", "H.264"], ["Hevc", "HEVC"]]), "H.264 plays everywhere. HEVC makes smaller files.")}
+      ${row("Game audio", sw("RecordAudio"), "Everything your headset plays, Discord included")}
+    </div>
+    <h3>What gets clipped</h3>
+    <div class="card">
+      ${row("Kills", sw("ClipKills"))}
+      ${row("Clutches", sw("ClipClutches"), "The whole thing, from last alive to the round win")}
+      ${row("Before a kill", step("KillPreSeconds"))}
+      ${row("After a kill", step("KillPostSeconds"))}
+      ${row("Join kills closer than", step("KillMergeGapSeconds"))}
+      ${row("Fewest kills worth a clip", step("MinKillsPerClip"))}
+      ${row("Before a clutch", step("ClutchPreSeconds"))}
+      ${row("After a clutch", step("ClutchPostSeconds"))}
+      ${row("Smallest clutch", step("MinClutchEnemies"))}
+      ${row("Auto-clip deathmatch", sw("AutoClipDeathmatch"), "Off: deathmatch is still recorded, but only your manual clips are kept")}
+    </div>
+    <h3>Manual clips</h3>
+    <div class="card">
+      ${row("Hotkey", `<button class="key" id="keycap">${esc(S.ManualClipHotkey || "F9")}</button>`, "Keeps what just happened. The clip appears when the match or Range session ends.")}
+      ${row("How far back", step("ManualClipSeconds"))}
+      ${row("Sound when you save", sw("HotkeySound"), "A short Windows chime so you know the key press landed")}
+    </div>
+    <h3>Everything else</h3>
+    <div class="card">
+      ${row("Clips folder", `<button class="btn" data-send="browse">Change</button>`, esc(S.OutputFolder || ""))}
+      ${row("Keep the full match too", sw("KeepFullMatch"))}
+      ${row("Record in the Range", sw("RecordRange"), "Manual clips only. Nothing is kept unless you press the hotkey.")}
+      ${row("Start with Windows", sw("StartWithWindows"))}
+      ${row("Shift clips", step("SyncOffsetSeconds"), "If clips land early or late, shift them and re-cut")}
+      ${row("Last session", `<button class="btn" data-send="recut">Re-cut last match</button>`, "Replaces the clips from the most recent match or Range session, using the settings as they are now. Older sessions can't be re-cut; their recordings are deleted to save space.")}
+      ${row("Version " + esc(version || ""), `<button class="btn" data-send="update">Check for updates</button>`, "Flick updates itself when it isn't recording. The result shows in Activity.")}
+      ${row("Timing problem?", `<button class="btn" data-send="debug">Make debug file</button>`, "Packs the last session's timing records and two of its clips into Flick-debug.zip in your clips folder")}
+    </div>
+  </div>`);
+  s.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.shape) return set("Aspect", b.dataset.shape);
+    if (b.dataset.send) { send({ type: b.dataset.send }); if (b.dataset.send === "update") { toast("Checking for updates"); $("drawer").classList.add("open"); }
+      if (b.dataset.send === "recut") toast("Re-cutting your last session. Watch the status in the top right."); return; }
+    if (b.classList.contains("sw")) return set(b.dataset.key, !S[b.dataset.key]);
+    const sg = b.closest(".seg"); if (sg) return set(sg.dataset.key, sg.dataset.key === "Fps" ? +b.dataset.v : b.dataset.v);
+    const st = b.closest(".step"); if (st) { const k = st.dataset.key, r = STEPS[k]; return set(k, Math.min(r.max, Math.max(r.min, Math.round(((+S[k] || 0) + (+b.dataset.d) * (r.by || 1)) * 100) / 100))); }
+    if (b.id === "keycap") { b.classList.add("listening"); b.textContent = "Press a key";
+      const on = ev => { ev.preventDefault(); window.removeEventListener("keydown", on, true); if (ev.key !== "Escape") set("ManualClipHotkey", keyName(ev)); else renderSettings(); };
+      window.addEventListener("keydown", on, true); }
+  });
+  root.append(s);
+  document.querySelector("main").scrollTop = scroll;
+}
+
+// ---------- status + activity ----------
+const HEAD = { Updating: "Updating", REC: "Recording", Ready: "Ready", Processing: "Cutting clips", "Setting up": "Setting up", "ffmpeg missing": "Missing ffmpeg", Closing: "Closing" };
+function renderStatus(st) {
+  document.body.classList.toggle("rec", !!st.recording);
+  document.body.classList.toggle("busy", !st.recording && st.headline !== "Ready");
+  $("headline").textContent = HEAD[st.headline] || st.headline || "Ready";
+  $("detail").textContent = st.detail || "";
+}
+function renderLog() {
+  const ol = $("log"); ol.innerHTML = "";
+  if (!logLines.length) { ol.innerHTML = '<li style="display:block">Nothing has happened yet.</li>'; return; }
+  for (const line of logLines.slice().reverse()) {
+    const m = line.match(/^(\d\d:\d\d:\d\d)\s+(.*)$/);
+    ol.append(el(`<li><time>${m ? m[1] : ""}</time><span>${esc(m ? m[2] : line)}</span></li>`));
+  }
+}
+function show(page) { for (const p of ["clips", "settings"]) $(p).hidden = p !== page; document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.p === page)); document.querySelector("main").scrollTop = 0; }
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => show(b.dataset.p));
+$("status").onclick = () => $("drawer").classList.toggle("open");
+$("drawerClose").onclick = () => $("drawer").classList.remove("open");
+window.addEventListener("keydown", e => { if (e.key === "Escape") $("drawer").classList.remove("open"); });
+
+function onMessage(m) {
+  if (m.type === "state") { version = m.version || ""; S = m.settings; display = m.display || {}; clips = m.clips || []; logLines = m.log || []; renderStatus(m.status || {}); renderSettings(); renderClips(); renderLog(); }
+  else if (m.type === "status") renderStatus(m);
+  else if (m.type === "settings") { S = m.settings; renderSettings(); }
+  else if (m.type === "display") { display = m.display; renderSettings(); }
+  else if (m.type === "clips") { clips = m.clips; renderClips(); }
+  else if (m.type === "recut") { show("clips"); toast(m.count ? `Re-cut done. ${m.count} clip${m.count === 1 ? "" : "s"} replaced, tagged Re-cut.` : "Re-cut found nothing to replace."); }
+  else if (m.type === "log") { logLines.push(m.line); if (logLines.length > 400) logLines.shift(); renderLog(); }
+}
+if (host) { host.addEventListener("message", e => onMessage(e.data)); send({ type: "ready" }); }
+else {
+  // Opened in a normal browser: sample data from the mockups folder, nothing is recorded. ?rec and ?empty show other states.
+  const q = location.search, now = Date.now(), H = 3600000;
+  const sample = [[0, "Manual, 2K", "manual", 60.2, [55.2, 55.7], 2], [1, "Clutch 1v2", "clutch", 25.4, [11.1, 16.4], 3], [2, "2K", "kill", 29, [11.8, 20.3], 26], [6, "2K", "kill", 23.3, [10, 15.1], 60], [3, "1K", "kill", 21.4, [11.1], 61], [4, "1K", "kill", 20.4, [10.1], 900]]
+    .map(([i, title, kind, duration, kills, ago]) => ({ name: "sample" + i, file: "sample" + i, url: `mockups/media/c${i}.mp4`, thumb: `mockups/media/t${i}.jpg`, title, kind, map: "Haven", round: 3 + i * 2, when: new Date(now - ago * H).toISOString(), recut: i === 1 ? new Date(now).toISOString() : "", duration, kills, band: kind === "clutch" ? [8, 18] : null }));
+  onMessage({ type: "state",
+    settings: { Fps: 240, Quality: "High", Codec: "H264", Aspect: "Wide", RecordAudio: true, ClipKills: true, ClipClutches: true, MinKillsPerClip: 1, KillPreSeconds: 5, KillPostSeconds: 4, KillMergeGapSeconds: 8,
+      ClutchPreSeconds: 3, ClutchPostSeconds: 5, MinClutchEnemies: 1, AutoClipDeathmatch: false, KeepFullMatch: false, RecordRange: true, HotkeySound: true, SyncOffsetSeconds: 0, ManualClipHotkey: "F9", ManualClipSeconds: 30, StartWithWindows: false, OutputFolder: "C:\\Users\\you\\Videos\\Flick" },
+    status: q.includes("rec") ? { headline: "REC", detail: "240 fps, 1440 × 1080, 12:04 so far", recording: true } : { headline: "Ready", detail: "In menus. Recording starts when a match loads.", recording: false },
+    display: { text: "Stretched res detected: 1440 × 1080 on a 2560 × 1440 display, 240 Hz" },
+    clips: q.includes("empty") ? [] : sample,
+    log: ["21:04:11  Match detected. Recording.", "21:41:50  Match over. 37.6 min recorded.", "21:42:31  Haven: 6 kill clip(s), 2 clutch(es).", "21:43:05  Saved 8 clip(s)."] });
+  if (q.includes("settings")) show("settings");
+  if (q.includes("open")) document.querySelector(".rowc button")?.click();
+}
+</script>
+</body>
+</html>
