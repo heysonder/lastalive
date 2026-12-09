@@ -277,7 +277,7 @@ function renderSettings() {
     <p class="note">${esc(display.text || "")}${display.text ? ". " : ""}This only matters on a 4:3 res. Change it and press Re-cut last match to redo the match you just played.</p>
     <h3>Video</h3>
     <div class="card">
-      ${row("Frame rate", seg("Fps", [[60, "60"], [120, "120"], [240, "240"], [360, "360"], [480, "480"]]), "360 and 480 are for slow motion. A recording can't hold more frames than your monitor shows per second")}
+      ${row("Frame rate", seg("Fps", [[60, "60"], [120, "120"], [240, "240"], [360, "360"], [480, "480"]]), "360 and 480 give editors more frames for motion blur. They are heavy on the graphics card, and a recording can't hold more frames than your monitor shows per second")}
       ${row("Quality", seg("Quality", [["Standard", "Standard"], ["High", "High"], ["Insane", "Insane"]]), "High is the same as OBS at CQP 19. Insane makes very large files.")}
       ${row("Format", seg("Codec", [["H264", "H.264"], ["Hevc", "HEVC"]]), "H.264 plays everywhere. HEVC makes smaller files.")}
       ${row("Game audio", sw("RecordAudio"), "Everything your headset plays, Discord included")}
