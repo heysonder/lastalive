@@ -3,9 +3,9 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
-using Flick.Core;
+using LastAlive.Core;
 
-namespace Flick;
+namespace LastAlive;
 
 public static class Ffmpeg
 {

@@ -8,14 +8,16 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <AssemblyName>Flick</AssemblyName>
-    <RootNamespace>Flick</RootNamespace>
+    <AssemblyName>LastAlive</AssemblyName>
+    <RootNamespace>LastAlive</RootNamespace>
+    <Product>Last Alive</Product>
+    <AssemblyTitle>Last Alive</AssemblyTitle>
     <Version>0.1.0</Version>
-    <ApplicationIcon>Assets\flick.ico</ApplicationIcon>
+    <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\Flick.Core\Flick.Core.csproj" />
+    <ProjectReference Include="..\LastAlive.Core\LastAlive.Core.csproj" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="Vortice.DXGI" Version="3.6.2" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />

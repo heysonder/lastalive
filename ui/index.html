@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Flick</title>
+<title>Last Alive</title>
 <style>
-@font-face { font-family: "Flick Sans"; src: url("font/dm-sans.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+@font-face { font-family: "Last Alive Sans"; src: url("font/dm-sans.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
 :root {
   /* Catppuccin Mocha */
   --crust:#11111b; --mantle:#181825; --base:#1e1e2e; --s0:#313244; --s1:#45475a; --s2:#585b70;
@@ -15,7 +15,7 @@
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; }
-body { font-family: "Flick Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-size: 14px; line-height: 1.45; color: var(--text);
+body { font-family: "Last Alive Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-size: 14px; line-height: 1.45; color: var(--text);
   background: var(--mantle); overflow: hidden; -webkit-user-select: none; user-select: none; cursor: default; display: grid; grid-template-rows: auto 1fr; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -134,7 +134,7 @@ h2:first-child { margin-top: 0; } h2 small { font-size: 13px; font-weight: 500; 
 </head>
 <body>
 <header>
-  <div class="mark">flick</div>
+  <div class="mark">last alive</div>
   <div class="tabs"><button class="on" data-p="clips">Clips</button><button data-p="settings">Settings</button></div>
   <button class="status" id="status" title="Show activity"><i></i><b id="headline">Ready</b><span id="detail"></span></button>
 </header>
@@ -218,7 +218,7 @@ function player(c) {
 function renderClips() {
   const root = $("clips"); root.innerHTML = "";
   if (!clips.length) {
-    root.append(el(`<div class="empty"><p>No clips yet</p><p>Leave Flick open and play a match. Your kills and clutches show up here about a minute after it ends. Press ${esc(S.ManualClipHotkey || "F9")} in a match to save a moment yourself.</p></div>`));
+    root.append(el(`<div class="empty"><p>No clips yet</p><p>Leave Last Alive open and play a match. Your kills and clutches show up here about a minute after it ends. Press ${esc(S.ManualClipHotkey || "F9")} in a match to save a moment yourself.</p></div>`));
     return;
   }
   const all = clips.map(normal);
@@ -307,10 +307,10 @@ function renderSettings() {
       ${row("Keep the full match too", sw("KeepFullMatch"))}
       ${row("Record in the Range", sw("RecordRange"), "Manual clips only. Nothing is kept unless you press the hotkey.")}
       ${row("Start with Windows", sw("StartWithWindows"))}
-      ${row("Shift clips", step("SyncOffsetSeconds"), "Flick corrects for your PC clock on its own. If kills still land late in clips, raise this and re-cut")}
+      ${row("Shift clips", step("SyncOffsetSeconds"), "Last Alive corrects for your PC clock on its own. If kills still land late in clips, raise this and re-cut")}
       ${row("Last session", `<button class="btn" data-send="recut">Re-cut last match</button>`, "Replaces the clips from the most recent match or Range session, using the settings as they are now. Older sessions can't be re-cut; their recordings are deleted to save space.")}
-      ${row("Version " + esc(version || ""), `<button class="btn" data-send="update">Check for updates</button>`, "Flick updates itself when it isn't recording. The result shows in Activity.")}
-      ${row("Timing problem?", `<button class="btn" data-send="debug">Make debug file</button>`, "Packs the last session's timing records and two of its clips into Flick-debug.zip in your clips folder")}
+      ${row("Version " + esc(version || ""), `<button class="btn" data-send="update">Check for updates</button>`, "Last Alive updates itself when it isn't recording. The result shows in Activity.")}
+      ${row("Timing problem?", `<button class="btn" data-send="debug">Make debug file</button>`, "Packs the last session's timing records and two of its clips into LastAlive-debug.zip in your clips folder")}
     </div>
   </div>`);
   s.addEventListener("click", e => {
@@ -368,7 +368,7 @@ else {
     .map(([i, title, kind, duration, kills, ago]) => ({ name: "sample" + i, file: "sample" + i, url: `mockups/media/c${i}.mp4`, thumb: `mockups/media/t${i}.jpg`, title, kind, map: "Haven", round: 3 + i * 2, when: new Date(now - ago * H).toISOString(), recut: i === 1 ? new Date(now).toISOString() : "", duration, kills, band: kind === "clutch" ? [8, 18] : null }));
   onMessage({ type: "state",
     settings: { Fps: 240, Quality: "High", Codec: "H264", Aspect: "Wide", RecordAudio: true, ClipKills: true, ClipClutches: true, MinKillsPerClip: 1, KillPreSeconds: 5, KillPostSeconds: 4, KillMergeGapSeconds: 8,
-      ClutchPreSeconds: 3, ClutchPostSeconds: 5, MinClutchEnemies: 1, AutoClipDeathmatch: false, KeepFullMatch: false, RecordRange: true, HotkeySound: true, SyncOffsetSeconds: 0, ManualClipHotkey: "F9", ManualClipSeconds: 30, StartWithWindows: false, OutputFolder: "C:\\Users\\you\\Videos\\Flick" },
+      ClutchPreSeconds: 3, ClutchPostSeconds: 5, MinClutchEnemies: 1, AutoClipDeathmatch: false, KeepFullMatch: false, RecordRange: true, HotkeySound: true, SyncOffsetSeconds: 0, ManualClipHotkey: "F9", ManualClipSeconds: 30, StartWithWindows: false, OutputFolder: "C:\\Users\\you\\Videos\\Last Alive" },
     status: q.includes("rec") ? { headline: "REC", detail: "240 fps, 1440 × 1080, 12:04 so far", recording: true } : { headline: "Ready", detail: "In menus. Recording starts when a match loads.", recording: false },
     display: { text: "Stretched res detected: 1440 × 1080 on a 2560 × 1440 display, 240 Hz" },
     clips: q.includes("empty") ? [] : sample,

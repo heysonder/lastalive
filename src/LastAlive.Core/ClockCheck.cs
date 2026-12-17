@@ -1,7 +1,7 @@
 using System.Net.Http;
 using System.Net.Sockets;
 
-namespace Flick.Core;
+namespace LastAlive.Core;
 
 /// <summary>
 /// Riot stamps kills with its servers' clock; recordings are stamped with this PC's clock.

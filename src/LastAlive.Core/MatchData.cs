@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace Flick.Core;
+namespace LastAlive.Core;
 
 public record Kill(long GameTimeMs, long RoundTimeMs, string Killer, string Victim);
 

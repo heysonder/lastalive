@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Vortice.DXGI;
 
-namespace Flick;
+namespace LastAlive;
 
 /// <summary>What the monitor showing Valorant is doing right now, and where ffmpeg can find it.</summary>
 public record DisplayState(string Device, int Width, int Height, int NativeWidth, int NativeHeight, int RefreshHz,
@@ -191,7 +191,7 @@ public static class DisplayInfo
         var pref = Preferred(device);
         if (pref != null) { nw = pref.Value.w; nh = pref.Value.h; centered |= pref.Value.centered; }
 
-        bool stretched = !centered && Flick.Core.Aspect.Differs(w, h, nw, nh);
+        bool stretched = !centered && LastAlive.Core.Aspect.Differs(w, h, nw, nh);
 
         int adapterIdx = 0, outputIdx = 0;
         uint vendor = 0;

@@ -2,7 +2,7 @@ using System.IO;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
 
-namespace Flick;
+namespace LastAlive;
 
 /// <summary>Records what the default speakers/headset play (game, comms) to a WAV beside the video.</summary>
 public sealed class AudioRecorder : IDisposable

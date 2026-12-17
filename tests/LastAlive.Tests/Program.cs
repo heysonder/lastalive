@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
-using Flick.Core;
+using LastAlive.Core;
 
 int failed = 0;
 void Check(bool ok, string name) { Console.WriteLine((ok ? "PASS " : "FAIL ") + name); if (!ok) failed++; }
@@ -106,7 +106,7 @@ Check(Timeline.Locate(segs, t0.AddSeconds(300), t0.AddSeconds(310), t0.AddSecond
 
 // ---- real ffmpeg: cut clips from a synthetic 1440x1080 master ----
 string ff = args.Length > 0 ? args[0] : "ffmpeg";
-string dir = Path.Combine(Path.GetTempPath(), "flick-test-" + Guid.NewGuid().ToString("N")[..8]);
+string dir = Path.Combine(Path.GetTempPath(), "lastalive-test-" + Guid.NewGuid().ToString("N")[..8]);
 Directory.CreateDirectory(dir);
 int Run(string exe, IEnumerable<string> a, out string output)
 {

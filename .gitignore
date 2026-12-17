@@ -6,3 +6,4 @@ publish/
 ui/mockups/
 ui/font/*
 !ui/font/dm-sans.woff2
+!ui/font/OFL.txt

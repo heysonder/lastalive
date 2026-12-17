@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Flick.Core;
+namespace LastAlive.Core;
 
 public record RecordOptions(int AdapterIndex, int OutputIndex, int Fps, EncoderKind Encoder, Codec Codec, int Qp, string OutputPath);
 

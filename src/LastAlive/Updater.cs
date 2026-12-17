@@ -4,12 +4,12 @@ using System.Net.Http;
 using System.Reflection;
 using System.Text.Json;
 
-namespace Flick;
+namespace LastAlive;
 
-/// <summary>Keeps Flick current from GitHub Releases: every push to main builds a release, and the app swaps itself.</summary>
+/// <summary>Keeps Last Alive current from GitHub Releases: every push to main builds a release, and the app swaps itself.</summary>
 public static class Updater
 {
-    public const string Repo = "heysonder/flick";
+    public const string Repo = "heysonder/lastalive";
 
     public static Version Current
     {
@@ -28,7 +28,7 @@ public static class Updater
     public static async Task<(Version version, string url)?> Latest()
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("Flick-Updater");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("LastAlive-Updater");
         using var res = await http.GetAsync($"https://api.github.com/repos/{Repo}/releases/latest");
         if (!res.IsSuccessStatusCode) return null;
         using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
@@ -36,7 +36,7 @@ public static class Updater
         if (!Version.TryParse(tag.TrimStart('v'), out var version)) return null;
         foreach (var asset in doc.RootElement.GetProperty("assets").EnumerateArray())
         {
-            if (asset.GetProperty("name").GetString() == "Flick.exe")
+            if (asset.GetProperty("name").GetString() == "LastAlive.exe")
                 return (version, asset.GetProperty("browser_download_url").GetString() ?? "");
         }
         return null;
@@ -49,7 +49,7 @@ public static class Updater
             throw new InvalidOperationException("Unexpected download address.");
         string part = Pending + ".part";
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("Flick-Updater");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("LastAlive-Updater");
         using (var res = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
         {
             res.EnsureSuccessStatusCode();

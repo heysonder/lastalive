@@ -1,8 +1,8 @@
 using System.IO;
 using System.Text.Json;
-using Flick.Core;
+using LastAlive.Core;
 
-namespace Flick;
+namespace LastAlive;
 
 /// <summary>What the clips page needs to know about one clip. Saved next to it as .flick/&lt;name&gt;.json.</summary>
 public class ClipInfo
@@ -103,7 +103,7 @@ public class Engine
         }
         catch (Exception ex)
         {
-            Say(ex.Message + " — put ffmpeg.exe next to Flick.exe and it will be picked up.");
+            Say(ex.Message + " — put ffmpeg.exe next to LastAlive.exe and it will be picked up.");
             SetStatus("ffmpeg missing", "Retrying in 30 s");
             return false;
         }

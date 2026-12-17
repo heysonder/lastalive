@@ -1,6 +1,6 @@
 name: Release
 
-# Every push to main becomes a release. Running copies of Flick pick it up on their own.
+# Every push to main becomes a release. Running copies of Last Alive pick it up on their own.
 on:
   push:
     branches: [main]
@@ -24,10 +24,10 @@ jobs:
       - name: Install ffmpeg (the tests cut real clips)
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Test
-        run: dotnet run --project tests/Flick.Tests
-      - name: Build Flick.exe
+        run: dotnet run --project tests/LastAlive.Tests
+      - name: Build LastAlive.exe
         run: >
-          dotnet publish src/Flick -c Release -r win-x64 --self-contained
+          dotnet publish src/LastAlive -c Release -r win-x64 --self-contained
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
           -p:EnableCompressionInSingleFile=true -p:DebugType=none
           -p:Version=$VERSION -o publish
@@ -35,4 +35,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: ${{ github.event.head_commit.message }}
-        run: gh release create "v$VERSION" publish/Flick.exe --title "Flick $VERSION" --notes "${NOTES:-Manual build}"
+        run: gh release create "v$VERSION" publish/LastAlive.exe --title "Last Alive $VERSION" --notes "${NOTES:-Manual build}"

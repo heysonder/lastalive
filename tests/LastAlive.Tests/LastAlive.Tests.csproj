@@ -6,6 +6,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Flick.Core\Flick.Core.csproj" />
+    <ProjectReference Include="..\..\src\LastAlive.Core\LastAlive.Core.csproj" />
   </ItemGroup>
 </Project>

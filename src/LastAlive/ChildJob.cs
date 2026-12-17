@@ -1,9 +1,9 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-namespace Flick;
+namespace LastAlive;
 
-/// <summary>Ties ffmpeg to Flick's lifetime so a crash can never leave a recorder running and filling the disk.</summary>
+/// <summary>Ties ffmpeg to Last Alive's lifetime so a crash can never leave a recorder running and filling the disk.</summary>
 static class ChildJob
 {
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]

@@ -1,4 +1,4 @@
-namespace Flick.Core;
+namespace LastAlive.Core;
 
 /// <summary>One continuous video file. A match usually has one; a display-mode change (alt-tab) starts another.</summary>
 public class Segment

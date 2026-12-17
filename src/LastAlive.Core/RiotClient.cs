@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace Flick.Core;
+namespace LastAlive.Core;
 
 public record Presence(string LoopState, string ProvisioningFlow);
 

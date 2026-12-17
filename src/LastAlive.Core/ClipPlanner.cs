@@ -1,4 +1,4 @@
-namespace Flick.Core;
+namespace LastAlive.Core;
 
 public enum ClipKind { Kill, Clutch, Manual }
 

@@ -9,11 +9,11 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
-using Flick.Core;
+using LastAlive.Core;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
 
-namespace Flick;
+namespace LastAlive;
 
 /// <summary>The window is a WebView showing ui/index.html. This class is the bridge between that page and the engine.</summary>
 public partial class MainWindow : Window
@@ -31,7 +31,7 @@ public partial class MainWindow : Window
 
     const int HotkeyId = 0xF11C;
     const int WM_HOTKEY = 0x0312;
-    const string AppHost = "app.flick", ClipsHost = "clips.flick";
+    const string AppHost = "app.lastalive", ClipsHost = "clips.lastalive";
 
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hWnd, int id, uint modifiers, uint vk);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hWnd, int id);
@@ -84,7 +84,7 @@ public partial class MainWindow : Window
             e.Cancel = true;
             if (_closing) return;
             if (_engine.Recording && MessageBox.Show("A match is being recorded. Quit anyway? The recording so far is kept, but no clips will be cut.",
-                    "Flick", MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+                    "Last Alive", MessageBoxButton.YesNo) != MessageBoxResult.Yes)
                 return;
             Post(new { type = "status", headline = "Closing", detail = "Finishing the recording.", recording = false });
             _closing = true;
@@ -109,13 +109,13 @@ public partial class MainWindow : Window
         {
             var latest = await Updater.Latest();
             if (latest == null) { if (asked) _engine.Note("Couldn't reach GitHub to check for updates."); return; }
-            if (latest.Value.version <= Updater.Current) { if (asked) _engine.Note($"Flick {Updater.Current} is the newest version."); return; }
+            if (latest.Value.version <= Updater.Current) { if (asked) _engine.Note($"Last Alive {Updater.Current} is the newest version."); return; }
             if (!Updater.HasPending)
             {
-                _engine.Note($"Downloading Flick {latest.Value.version}.");
+                _engine.Note($"Downloading Last Alive {latest.Value.version}.");
                 await Updater.Download(latest.Value.url);
             }
-            _engine.Note($"Flick {latest.Value.version} is ready. It installs itself as soon as nothing is being recorded or cut.");
+            _engine.Note($"Last Alive {latest.Value.version} is ready. It installs itself as soon as nothing is being recorded or cut.");
             TryApplyUpdate();
         }
         catch (Exception ex) { if (asked) _engine.Note("Update check failed: " + ex.Message); }
@@ -207,7 +207,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show("Flick couldn't open its window. It needs Microsoft Edge WebView2, which ships with Windows 11 and is a free download from Microsoft for Windows 10.\n\n" + ex.Message, "Flick");
+            MessageBox.Show("Last Alive couldn't open its window. It needs Microsoft Edge WebView2, which ships with Windows 11 and is a free download from Microsoft for Windows 10.\n\n" + ex.Message, "Last Alive");
         }
     }
 
@@ -379,7 +379,7 @@ public partial class MainWindow : Window
     /// </summary>
     async Task ExportDebug()
     {
-        string zipPath = Path.Combine(_s.OutputFolder, "Flick-debug.zip");
+        string zipPath = Path.Combine(_s.OutputFolder, "LastAlive-debug.zip");
         var log = _log.ToList();
         try
         {
@@ -423,7 +423,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show("Couldn't make the debug file: " + ex.Message, "Flick");
+            MessageBox.Show("Couldn't make the debug file: " + ex.Message, "Last Alive");
         }
     }
 
@@ -501,8 +501,8 @@ public partial class MainWindow : Window
         {
             using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true);
             if (key == null) return;
-            if (on && Environment.ProcessPath is string exe) key.SetValue("Flick", $"\"{exe}\"");
-            else key.DeleteValue("Flick", false);
+            if (on && Environment.ProcessPath is string exe) key.SetValue("Last Alive", $"\"{exe}\"");
+            else key.DeleteValue("Last Alive", false);
         }
         catch { }
     }

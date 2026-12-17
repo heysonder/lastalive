@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Flick.Core;
+namespace LastAlive.Core;
 
 /// <summary>Wide = Valorant's own black bars cropped off (16:9, not stretched). Pillarbox and Auto are retired names kept so old settings files still load.</summary>
 public enum AspectMode { Native, Pillarbox, Stretched, Auto, Wide }
