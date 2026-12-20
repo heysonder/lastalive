@@ -24,21 +24,53 @@ public static class Updater
     static string Pending => Exe + ".new";
     static string Previous => Exe + ".old";
 
+    /// <summary>Why the last check found nothing, for the activity log.</summary>
+    public static string LastError { get; private set; } = "";
+
     /// <summary>Newest released version and where to download it, or null when there is none or GitHub can't be reached.</summary>
     public static async Task<(Version version, string url)?> Latest()
     {
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("LastAlive-Updater");
-        using var res = await http.GetAsync($"https://api.github.com/repos/{Repo}/releases/latest");
-        if (!res.IsSuccessStatusCode) return null;
-        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
-        string tag = doc.RootElement.GetProperty("tag_name").GetString() ?? "";
-        if (!Version.TryParse(tag.TrimStart('v'), out var version)) return null;
-        foreach (var asset in doc.RootElement.GetProperty("assets").EnumerateArray())
+        // github.com's own "latest release" link, not api.github.com: the API allows only 60 checks an
+        // hour per internet address, shared with everything else on the same network, and then refuses.
+        try
         {
-            if (asset.GetProperty("name").GetString() == "LastAlive.exe")
-                return (version, asset.GetProperty("browser_download_url").GetString() ?? "");
+            using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("LastAlive-Updater");
+            using var res = await http.GetAsync($"https://github.com/{Repo}/releases/latest");
+            string where = res.Headers.Location?.ToString() ?? "";
+            int at = where.LastIndexOf("/tag/", StringComparison.Ordinal);
+            if (at >= 0)
+            {
+                string tag = Uri.UnescapeDataString(where[(at + 5)..]);
+                if (Version.TryParse(tag.TrimStart('v'), out var version))
+                {
+                    LastError = "";
+                    return (version, $"https://github.com/{Repo}/releases/download/{tag}/LastAlive.exe");
+                }
+            }
+            LastError = $"GitHub answered {(int)res.StatusCode} without a release";
         }
+        catch (Exception ex) { LastError = ex.Message; }
+
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("LastAlive-Updater");
+            using var res = await http.GetAsync($"https://api.github.com/repos/{Repo}/releases/latest");
+            if (!res.IsSuccessStatusCode) { LastError += $"; API answered {(int)res.StatusCode}"; return null; }
+            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+            string tag = doc.RootElement.GetProperty("tag_name").GetString() ?? "";
+            if (!Version.TryParse(tag.TrimStart('v'), out var version)) return null;
+            foreach (var asset in doc.RootElement.GetProperty("assets").EnumerateArray())
+            {
+                if (asset.GetProperty("name").GetString() == "LastAlive.exe")
+                {
+                    LastError = "";
+                    return (version, asset.GetProperty("browser_download_url").GetString() ?? "");
+                }
+            }
+        }
+        catch (Exception ex) { LastError += "; " + ex.Message; }
         return null;
     }
 

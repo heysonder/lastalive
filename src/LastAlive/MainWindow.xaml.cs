@@ -108,7 +108,12 @@ public partial class MainWindow : Window
         try
         {
             var latest = await Updater.Latest();
-            if (latest == null) { if (asked) _engine.Note("Couldn't reach GitHub to check for updates."); return; }
+            if (latest == null)
+            {
+                App.WriteLog("Update check failed: " + Updater.LastError);
+                if (asked) _engine.Note($"Couldn't check GitHub for updates ({Updater.LastError}).");
+                return;
+            }
             if (latest.Value.version <= Updater.Current) { if (asked) _engine.Note($"Last Alive {Updater.Current} is the newest version."); return; }
             if (!Updater.HasPending)
             {
