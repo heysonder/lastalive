@@ -44,6 +44,8 @@ public class Settings
     public double ManualClipSeconds { get; set; } = 30;
     public int KeepSessions { get; set; } = 1;
     public bool StartWithWindows { get; set; } = false;
+    /// <summary>Start as admin (through a scheduled task) so the recorder gets GPU time ahead of the game.</summary>
+    public bool RunAsAdmin { get; set; } = false;
     public string FfmpegPath { get; set; } = "";
 
     public static readonly JsonSerializerOptions Json = new()

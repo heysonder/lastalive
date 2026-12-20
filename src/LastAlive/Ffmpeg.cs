@@ -20,11 +20,15 @@ public static class Ffmpeg
     {
         try
         {
-            if (D3DKMTSetProcessSchedulingPriorityClass(p.Handle, 5) == 0) return "realtime";
-            if (D3DKMTSetProcessSchedulingPriorityClass(p.Handle, 4) == 0) return "high";
+            int rt = D3DKMTSetProcessSchedulingPriorityClass(p.Handle, 5);
+            if (rt == 0) return "realtime";
+            int hi = D3DKMTSetProcessSchedulingPriorityClass(p.Handle, 4);
+            if (hi == 0) return "high";
+            int above = D3DKMTSetProcessSchedulingPriorityClass(p.Handle, 3);
+            if (above == 0) return "above normal";
+            return $"normal (Windows refused: 0x{rt:X8}, 0x{hi:X8}, 0x{above:X8})";
         }
-        catch { }
-        return "normal";
+        catch (Exception ex) { return "normal (" + ex.Message + ")"; }
     }
 
     static readonly string[] DownloadUrls =

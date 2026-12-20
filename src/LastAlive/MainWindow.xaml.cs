@@ -437,6 +437,9 @@ public partial class MainWindow : Window
                     int n = 0;
                     foreach (var f in new DirectoryInfo(config).GetFiles("GameUserSettings.ini", SearchOption.AllDirectories).OrderByDescending(f => f.LastWriteTimeUtc).Take(3))
                         AddShared(f.FullName, $"game/settings{++n}-GameUserSettings.ini");
+                    n = 0; // the in-game FPS limit lives here, not in GameUserSettings
+                    foreach (var f in new DirectoryInfo(config).GetFiles("RiotUserSettings*.ini", SearchOption.AllDirectories).OrderByDescending(f => f.LastWriteTimeUtc).Take(3))
+                        AddShared(f.FullName, $"game/riot{++n}-{f.Name}");
                 }
                 catch { }
 
@@ -505,7 +508,7 @@ public partial class MainWindow : Window
     {
         "Style", "Accent", "Fps", "Quality", "Codec", "Aspect", "RecordAudio", "ClipKills", "ClipClutches", "MinKillsPerClip",
         "KillPreSeconds", "KillPostSeconds", "KillMergeGapSeconds", "ClutchPreSeconds", "ClutchPostSeconds", "MinClutchEnemies", "AutoClipDeathmatch",
-        "KeepFullMatch", "RecordRange", "HotkeySound", "SyncOffsetSeconds", "ManualClipHotkey", "ManualClipSeconds", "StartWithWindows",
+        "KeepFullMatch", "RecordRange", "HotkeySound", "SyncOffsetSeconds", "ManualClipHotkey", "ManualClipSeconds", "StartWithWindows", "RunAsAdmin",
     };
 
     void ApplySetting(string key, JsonElement value)
@@ -522,6 +525,7 @@ public partial class MainWindow : Window
             Save();
             if (key == "ManualClipHotkey") RegisterHotkey();
             if (key == "StartWithWindows") SetAutostart(_s.StartWithWindows);
+            if (key == "RunAsAdmin") _ = SetRunAsAdmin(_s.RunAsAdmin);
         }
         catch
         {
@@ -530,6 +534,30 @@ public partial class MainWindow : Window
     }
 
     void Save() { try { _s.Save(App.SettingsPath); } catch { } }
+
+    async Task SetRunAsAdmin(bool on)
+    {
+        if (!on) { Admin.Disable(); _engine.Note("Smoother recording is off. It takes effect next time Last Alive starts."); return; }
+        bool made = await Task.Run(Admin.Enable);
+        if (!made)
+        {
+            _s.RunAsAdmin = false; Save();
+            Post(new { type = "settings", settings = _s });
+            _engine.Note("Smoother recording needs you to press Yes on the Windows prompt.");
+            return;
+        }
+        if (Admin.IsAdmin) { _engine.Note("Smoother recording is on."); return; }
+        if (_engine.Busy) { _engine.Note("Smoother recording is on. It starts after this match, next time Last Alive opens."); return; }
+        // Restart now as admin, the same way an update restarts.
+        _closing = true;
+        Post(new { type = "status", headline = "Updating", detail = "Restarting as admin.", recording = false });
+        UnregisterHotKey(Hwnd, HotkeyId);
+        _cts.Cancel();
+        if (_run != null) await Task.WhenAny(_run, Task.Delay(15000));
+        if (await Task.Run(Admin.RelaunchElevated)) { _closed = true; Application.Current.Shutdown(); return; }
+        _engine.Note("Couldn't restart as admin. Close and reopen Last Alive.");
+        _closed = true; Application.Current.Shutdown();
+    }
 
     // ---------- window ----------
 

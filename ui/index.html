@@ -373,6 +373,7 @@ function renderSettings() {
       ${row("Quality", seg("Quality", [["Standard", "Standard"], ["High", "High"], ["Insane", "Insane"]]))}
       ${row("Format", seg("Codec", [["H264", "H.264"], ["Hevc", "HEVC"]]), "H.264 plays everywhere. HEVC is smaller.")}
       ${row("Game audio", sw("RecordAudio"))}
+      ${row("Smoother recording", sw("RunAsAdmin"), "Runs as admin so recording gets the GPU ahead of the game. Asks once.")}
     </div>
 
     <h3>Clips</h3>
@@ -472,7 +473,7 @@ else {
     .map(([i, title, kind, duration, kills, ago]) => ({ name: "sample" + i, file: "sample" + i, url: `mockups/media/c${i}.mp4`, thumb: `mockups/media/t${i}.jpg`, title, kind, map: "Haven", round: 3 + i * 2, when: new Date(now - ago * H).toISOString(), recut: i === 1 ? new Date(now).toISOString() : "", duration, kills, band: kind === "clutch" ? [8, 18] : null }));
   onMessage({ type: "state",
     settings: { Style: q.includes("pixel") ? "Pixel" : "Clean", Accent: "Lavender", Fps: 240, Quality: "High", Codec: "H264", Aspect: "Wide", RecordAudio: true, ClipKills: true, ClipClutches: true, MinKillsPerClip: 1, KillPreSeconds: 5, KillPostSeconds: 4, KillMergeGapSeconds: 8,
-      ClutchPreSeconds: 3, ClutchPostSeconds: 5, MinClutchEnemies: 1, AutoClipDeathmatch: false, KeepFullMatch: false, RecordRange: true, HotkeySound: true, SyncOffsetSeconds: 0, ManualClipHotkey: "F9", ManualClipSeconds: 30, StartWithWindows: false, OutputFolder: "C:\\Users\\you\\Videos\\Last Alive" },
+      ClutchPreSeconds: 3, ClutchPostSeconds: 5, MinClutchEnemies: 1, AutoClipDeathmatch: false, KeepFullMatch: false, RecordRange: true, HotkeySound: true, SyncOffsetSeconds: 0, ManualClipHotkey: "F9", ManualClipSeconds: 30, StartWithWindows: false, RunAsAdmin: false, OutputFolder: "C:\\Users\\you\\Videos\\Last Alive" },
     status: q.includes("rec") ? { headline: "REC", detail: "240 fps, 1440 × 1080, 12:04 so far", recording: true } : { headline: q.includes("wait") ? "Waiting" : "Ready", detail: "In menus. Recording starts when a match loads.", recording: false },
     display: { text: "Stretched res detected: 1440 × 1080 on a 2560 × 1440 display, 240 Hz" },
     clips: q.includes("empty") ? [] : sample,

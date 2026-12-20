@@ -423,7 +423,9 @@ public class Engine
         if (s == null) return;
         if (_video != null) await _video.Stop();
         if (_video != null && _video.Seconds > 10 && _video.Frames / _video.Seconds < _s.Fps * 0.5)
-            Say("The game left too little GPU for recording, so clips will stutter. Cap Valorant's frame rate (Video > General > Limit FPS) a little below what it reaches now.");
+            Say(Admin.IsAdmin
+                ? "The game left too little GPU for recording, so clips will stutter. Cap Valorant's frame rate (Video > General > Limit FPS), for example to your monitor's refresh rate."
+                : "The game left too little GPU for recording, so clips will stutter. Turn on Smoother recording in Settings, or cap Valorant's frame rate (Video > General > Limit FPS). Lowering graphics doesn't help: Valorant just runs faster.");
         if (_video != null)
             Say($"Video: {_video.Seconds:0.0} s in the file over {(DateTime.UtcNow - _video.StartUtc).TotalSeconds:0.0} s of real time, {(_video.Seconds > 0 ? _video.Frames / _video.Seconds : 0):0} fps actually captured (asked for {_s.Fps}).");
         CloseSegment();

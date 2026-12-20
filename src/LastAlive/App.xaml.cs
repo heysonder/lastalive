@@ -42,11 +42,20 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         Updater.Cleanup();
+        // The copy that started this one through the admin task exits once told, which frees the lock below.
+        if (e.Args.Contains("--elevated")) Admin.SignalReady();
+        // Smoother recording: hand over to the admin copy before taking the single-instance lock.
+        if (!e.Args.Contains("--elevated") && !e.Args.Contains("--updated") && !Admin.IsAdmin
+            && Settings.Load(Path.Combine(DataDir, "settings.json")).RunAsAdmin && Admin.RelaunchElevated())
+        {
+            Shutdown();
+            return;
+        }
         // After an update the old copy needs a moment to exit, so wait for it instead of refusing to start.
         // The name predates the rename to Last Alive. Keeping it stops an old Flick.exe from recording alongside this one.
         _single = new Mutex(false, "Flick.SingleInstance");
         bool first;
-        try { first = _single.WaitOne(e.Args.Contains("--updated") ? 20000 : 0); }
+        try { first = _single.WaitOne(e.Args.Contains("--updated") || e.Args.Contains("--elevated") ? 20000 : 0); }
         catch (AbandonedMutexException) { first = true; }
         if (!first)
         {
@@ -70,7 +79,7 @@ public partial class App : Application
         // Errors on background threads (audio, ffmpeg readers) would otherwise close the app without a trace.
         AppDomain.CurrentDomain.UnhandledException += (_, args) => Crashed("background", args.ExceptionObject);
         TaskScheduler.UnobservedTaskException += (_, args) => { Crashed("task", args.Exception); args.SetObserved(); };
-        WriteLog($"Last Alive {Updater.Current} started.");
+        WriteLog($"Last Alive {Updater.Current} started{(Admin.IsAdmin ? " as admin" : "")}.");
         base.OnStartup(e);
     }
 
