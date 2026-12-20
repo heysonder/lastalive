@@ -104,6 +104,40 @@ var loc = Timeline.Locate(segs, t0.AddSeconds(95), t0.AddSeconds(110), t0.AddSec
 Check(loc != null && loc.Segment.Path == "a" && Math.Abs(loc.Offset - 95) < 0.01 && Math.Abs(loc.Duration - 5) < 0.01, "clip clamps to its segment");
 Check(Timeline.Locate(segs, t0.AddSeconds(300), t0.AddSeconds(310), t0.AddSeconds(305)) == null, "clip outside recording is dropped");
 
+// ---- syncing Riot's kill times with Valorant's round starts ----
+{
+    // Shaped like a real swiftplay match: buy phase opens (local time 0), then play starts (45 or 30).
+    var gsU = new DateTime(2026, 12, 20, 7, 56, 18, 804, DateTimeKind.Utc);
+    double[] riotStarts = { 55.068, 139.255, 211.751, 273.508 }, buy = { 45, 30, 30, 30 };
+    const double SyncK = 49.1;
+    var sb = new System.Text.StringBuilder("[2026.12.20-07.40.00:000][  1]LogShooterGameState: Warning: Gameplay started at local time 4.2 (server time 4.3)\n");
+    for (int i = 0; i < riotStarts.Length; i++)
+    {
+        var play = gsU.AddSeconds(riotStarts[i] + SyncK);
+        string L(DateTime t, double local) => $"[{t:yyyy.MM.dd-HH.mm.ss}:{t.Millisecond:000}][{i,3}]LogShooterGameState: Warning: Gameplay started at local time {local:0.000000} (server time 1.0)\n";
+        sb.Append(L(play.AddSeconds(-buy[i]), 0)).Append("[x] other line\n").Append(L(play, buy[i] + 0.15));
+    }
+    var sm = new MatchData { GameStartMillis = new DateTimeOffset(gsU).ToUnixTimeMilliseconds() };
+    for (int i = 0; i < riotStarts.Length; i++)
+        sm.Rounds.Add(new Round { Number = i, Kills = { new Kill((long)((riotStarts[i] + 20) * 1000), 20_000, "a", "b") } });
+    var starts = GameLogSync.RoundStarts(sb.ToString(), gsU, gsU.AddHours(1));
+    Check(starts.Count == 4, "round starts: play lines only, inside the session");
+    var off = GameLogSync.Offset(sm, starts);
+    Check(off is double o && Math.Abs(o - SyncK) < 0.01, $"log sync finds the offset ({off})");
+    Check(GameLogSync.Offset(sm, starts.Take(1).ToList()) == null, "log sync needs two rounds");
+    var dmMatch = new MatchData { GameStartMillis = sm.GameStartMillis, Rounds = { new Round { Kills = { new Kill(110_000, 5_000, "a", "b"), new Kill(150_000, 45_000, "a", "b") } } } };
+    Check(GameLogSync.Offset(dmMatch, starts) == null, "deathmatch falls back");
+
+    // Optional: a real debug export, for checking against an actual match.
+    string? real = Environment.GetEnvironmentVariable("LASTALIVE_SYNC_DIR");
+    if (real != null)
+    {
+        var rm = MatchData.Parse(File.ReadAllText(Path.Combine(real, "match.json")));
+        var rs = GameLogSync.RoundStarts(File.ReadAllText(Path.Combine(real, "ShooterGame.log")), DateTime.MinValue, DateTime.MaxValue);
+        Console.WriteLine($"real: {rs.Count} round starts, offset {GameLogSync.Offset(rm, rs)}");
+    }
+}
+
 // ---- real ffmpeg: cut clips from a synthetic 1440x1080 master ----
 string ff = args.Length > 0 ? args[0] : "ffmpeg";
 string dir = Path.Combine(Path.GetTempPath(), "lastalive-test-" + Guid.NewGuid().ToString("N")[..8]);

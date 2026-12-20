@@ -404,7 +404,7 @@ function renderSettings() {
       ${row("Clip deathmatch", sw("AutoClipDeathmatch"), "Off: only hotkey saves")}
       ${row("Keep the full match", sw("KeepFullMatch"))}
       ${row("Chime on hotkey", sw("HotkeySound"))}
-      ${row("Shift clips", step("SyncOffsetSeconds"), "Raise it if kills land late")}
+      ${row("Shift clips", step("SyncOffsetSeconds"), "Only when Valorant's log can't line clips up, like deathmatch")}
       ${row("Debug file", `<button class="btn" data-send="debug">Make</button>`, "Everything needed to look into a problem")}
     </div>
   </div>`);

@@ -39,7 +39,7 @@ public class RiotClient
     public static string LockfilePath => Path.Combine(LocalAppData, "Riot Games", "Riot Client", "Config", "lockfile");
     public static string GameLogPath => Path.Combine(LocalAppData, "VALORANT", "Saved", "Logs", "ShooterGame.log");
 
-    static string? ReadShared(string path)
+    public static string? ReadShared(string path)
     {
         try
         {

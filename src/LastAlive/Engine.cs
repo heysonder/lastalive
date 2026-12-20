@@ -565,8 +565,27 @@ public class Engine
                       : $"This PC's clock is {Math.Abs(ahead):0.0} s {(ahead > 0 ? "ahead of" : "behind")} real time. Kill times are corrected for it."
                     : "Couldn't reach a time server, so kill times assume this PC's clock is right.");
             }
+            // Best: Valorant's own log says when each round started on this PC's clock. Otherwise fall back
+            // to gameStartMillis, corrected for this PC's clock and the Shift setting.
+            double? logSync = null;
+            if (match != null)
+            {
+                try
+                {
+                    string copy = Path.Combine(s.Dir, "ShooterGame.log");
+                    string? text = RiotClient.ReadShared(File.Exists(copy) ? copy : RiotClient.GameLogPath);
+                    if (text != null)
+                        logSync = GameLogSync.Offset(match, GameLogSync.RoundStarts(text, s.StartedUtc.AddMinutes(-5), s.EndedUtc.AddMinutes(2)));
+                }
+                catch { }
+                Say(logSync is double k
+                    ? $"Clips lined up with Valorant's round starts (Riot's times are {k:0.0} s behind this match)."
+                    : _s.SyncOffsetSeconds != 0 ? $"No round starts in Valorant's log, so clips use your Shift of {_s.SyncOffsetSeconds:+0.0;-0.0} s."
+                    : "No round starts in Valorant's log, so clips use Riot's match start.");
+            }
             DateTime? gameStart = match == null ? null
-                : DateTimeOffset.FromUnixTimeMilliseconds(match.GameStartMillis).UtcDateTime.AddSeconds(_s.SyncOffsetSeconds + (s.ClockAheadSeconds ?? 0));
+                : DateTimeOffset.FromUnixTimeMilliseconds(match.GameStartMillis).UtcDateTime
+                    .AddSeconds(logSync ?? (_s.SyncOffsetSeconds + (s.ClockAheadSeconds ?? 0)));
             DateTime Wall(long ms) => gameStart!.Value.AddMilliseconds(ms);
 
             bool hasRounds = match != null && !match.HasRespawns; // deathmatch and other respawn modes have no rounds worth showing
