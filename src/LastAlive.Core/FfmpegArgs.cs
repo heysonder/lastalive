@@ -42,7 +42,9 @@ public static class FfmpegArgs
                 a.AddRange(new[] { "-preset", live ? "ultrafast" : "fast", "-crf", q, "-pix_fmt", "yuv420p" });
                 break;
         }
-        a.AddRange(new[] { "-g", fps.ToString(CultureInfo.InvariantCulture) }); // 1 s keyframes: clean cuts
+        // Recording: 1 s keyframes, so cuts start cleanly. Clips: 4 a second, so scrubbing through them is quick.
+        int gop = live ? fps : Math.Max(1, fps / 4);
+        a.AddRange(new[] { "-g", gop.ToString(CultureInfo.InvariantCulture) });
         if (c == Codec.Hevc) a.AddRange(new[] { "-tag:v", "hvc1" });
         return a;
     }
