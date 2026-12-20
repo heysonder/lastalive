@@ -37,7 +37,7 @@ public class RiotClient
 
     static string LocalAppData => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     public static string LockfilePath => Path.Combine(LocalAppData, "Riot Games", "Riot Client", "Config", "lockfile");
-    static string GameLogPath => Path.Combine(LocalAppData, "VALORANT", "Saved", "Logs", "ShooterGame.log");
+    public static string GameLogPath => Path.Combine(LocalAppData, "VALORANT", "Saved", "Logs", "ShooterGame.log");
 
     static string? ReadShared(string path)
     {

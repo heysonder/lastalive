@@ -429,6 +429,14 @@ public class Engine
         }
         s.EndedUtc = DateTime.UtcNow;
         _session = null;
+        // Valorant overwrites its log on every launch. Keep this match's copy for the debug file.
+        try
+        {
+            using var src = new FileStream(RiotClient.GameLogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var dst = File.Create(Path.Combine(s.Dir, "ShooterGame.log"));
+            src.CopyTo(dst);
+        }
+        catch { }
         Save(s);
         Say($"{(s.IsRange ? "Left the Range" : "Match over")}. {s.Segments.Sum(x => x.Duration) / 60:0.0} min recorded.");
         if (process)

@@ -396,6 +396,17 @@ public partial class MainWindow : Window
                 var entry = zip.CreateEntry("activity.txt");
                 using (var w = new StreamWriter(entry.Open())) foreach (var line in log) w.WriteLine(line);
                 if (File.Exists(App.SettingsPath)) Add(App.SettingsPath, "settings.json");
+                foreach (var name in new[] { "activity.log", "activity.log.1", "crash.log" })
+                    if (File.Exists(Path.Combine(App.DataDir, name))) Add(Path.Combine(App.DataDir, name), "app/" + name);
+                // Valorant's own log: round starts on this PC's clock, for lining up Riot's kill times.
+                try
+                {
+                    var game = zip.CreateEntry("ShooterGame-now.log");
+                    using var src = new FileStream(RiotClient.GameLogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    using var dst = game.Open();
+                    src.CopyTo(dst);
+                }
+                catch { }
 
                 string root = Path.Combine(_s.OutputFolder, ".sessions");
                 string? session = Directory.Exists(root)
@@ -403,7 +414,7 @@ public partial class MainWindow : Window
                     : null;
                 if (session == null) return;
                 foreach (var f in Directory.GetFiles(session))
-                    if (f.EndsWith(".json") || f.EndsWith(".csv")) Add(f, "session/" + Path.GetFileName(f));
+                    if (f.EndsWith(".json") || f.EndsWith(".csv") || f.EndsWith(".log")) Add(f, "session/" + Path.GetFileName(f));
 
                 // Clip names begin with the session's start time, to the minute.
                 string id = Path.GetFileName(session);
