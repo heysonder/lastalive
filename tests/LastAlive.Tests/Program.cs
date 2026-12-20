@@ -163,6 +163,31 @@ string thumb = Path.Combine(dir, "t.jpg");
 Check(Run(ff, FfmpegArgs.Thumbnail(wideClip, 3, thumb), out _) == 0 && new FileInfo(thumb).Length > 1000, "thumbnail");
 Check(Run(ff, FfmpegArgs.FullMatch(master, wav, 2, Aspect.Decide(AspectMode.Stretched, seg), Codec.H264, full), out var o3) == 0 && Info(full) is { w: "1440", dar: "16:9", audio: true }, "full match keeps pixels, flags 16:9 " + o3.Trim());
 
+// ---- hotkey save mid-match: cut from a recording that is still being written ----
+string live = Path.Combine(dir, "live.mkv"), liveWav = Path.Combine(dir, "live.wav"), liveClip = Path.Combine(dir, "live.mp4");
+File.Copy(wav, liveWav);
+using (var fs = new FileStream(liveWav, FileMode.Open)) // what NAudio leaves mid-recording: no sizes in the header
+{
+    var bytes = new byte[fs.Length]; fs.ReadExactly(bytes);
+    int data = 12; while (data < bytes.Length - 8 && System.Text.Encoding.ASCII.GetString(bytes, data, 4) != "data") data += 8 + BitConverter.ToInt32(bytes, data + 4);
+    fs.Position = 4; fs.Write(new byte[4]); fs.Position = data + 4; fs.Write(new byte[4]);
+}
+var writer = new List<string> { "-hide_banner", "-loglevel", "error", "-y", "-re", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=60:d=40" };
+writer.AddRange(FfmpegArgs.EncoderArgs(EncoderKind.X264, Codec.H264, 23, 60, live: true));
+writer.AddRange(new[] { "-cluster_time_limit", "1000", "-f", "matroska", live });
+var wpsi = new ProcessStartInfo(ff) { RedirectStandardInput = true, RedirectStandardError = true };
+foreach (var x in writer) wpsi.ArgumentList.Add(x);
+using (var wp = Process.Start(wpsi)!)
+{
+    Thread.Sleep(12_000);
+    var liveSeg = new Segment { Path = live, CapW = 640, CapH = 360, NativeW = 640, NativeH = 360, Duration = 12 };
+    int lc = Run(ff, FfmpegArgs.Clip(live, 3, liveWav, 3, 6, Aspect.Decide(AspectMode.Native, liveSeg), EncoderKind.X264, Codec.H264, 19, 60, liveClip, growing: true), out var lo);
+    bool stillRunning = !wp.HasExited;
+    try { wp.Kill(); } catch { }
+    var li = lc == 0 ? Info(liveClip) : default;
+    Check(lc == 0 && stillRunning && li.audio && li.dur is > 5.8 and < 6.3, $"cut while recording: dur={li.dur:0.00} audio={li.audio} {lo.Trim()}");
+}
+
 var rec = string.Join(' ', FfmpegArgs.Record(new RecordOptions(0, 1, 240, EncoderKind.Nvenc, Codec.H264, 19, "out.mkv")));
 Console.WriteLine("   " + rec);
 Check(rec.Contains("ddagrab=output_idx=1:framerate=240:draw_mouse=0") && rec.Contains("h264_nvenc") && rec.Contains("-g 240") && !rec.Contains("init_hw_device"), "record args");

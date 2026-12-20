@@ -5,7 +5,11 @@ using System.Text.RegularExpressions;
 
 namespace LastAlive.Core;
 
-public record Presence(string LoopState, string ProvisioningFlow);
+public record Presence(string LoopState, string ProvisioningFlow, string Queue = "", string Map = "")
+{
+    public bool InRange => ProvisioningFlow.Equals("ShootingRange", StringComparison.OrdinalIgnoreCase)
+        || Map.EndsWith("/Range", StringComparison.OrdinalIgnoreCase);
+}
 
 /// <summary>
 /// Talks to the Riot Client running on this PC (the same local API trackers use) and to Riot's
@@ -103,7 +107,11 @@ public class RiotClient
                 var src = root.TryGetProperty("matchPresenceData", out var mpd) && mpd.ValueKind == JsonValueKind.Object ? mpd : root;
                 string state = src.TryGetProperty("sessionLoopState", out var st) ? st.GetString() ?? "" : "";
                 string flow = src.TryGetProperty("provisioningFlow", out var fl) ? fl.GetString() ?? "" : "";
-                if (state.Length > 0) return new Presence(state, flow);
+                string queue = src.TryGetProperty("queueId", out var q) && q.ValueKind == JsonValueKind.String ? q.GetString() ?? ""
+                    : root.TryGetProperty("queueId", out var q2) && q2.ValueKind == JsonValueKind.String ? q2.GetString() ?? "" : "";
+                string map = src.TryGetProperty("matchMap", out var mm) && mm.ValueKind == JsonValueKind.String ? mm.GetString() ?? ""
+                    : root.TryGetProperty("matchMap", out var mm2) && mm2.ValueKind == JsonValueKind.String ? mm2.GetString() ?? "" : "";
+                if (state.Length > 0) return new Presence(state, flow, queue, map);
             }
             catch { }
         }
@@ -142,13 +150,35 @@ public class RiotClient
     }
 
     /// <summary>Id of the match the player is in right now, or null.</summary>
-    public async Task<string?> GetCurrentMatchId()
+    public async Task<string?> GetCurrentMatchId() => (await GetCurrentMatch())?.id;
+
+    /// <summary>The match the player is in right now, with its map. Null when not in one or when it can't be told.</summary>
+    public async Task<(string id, string mapId)?> GetCurrentMatch()
     {
-        if ((await EnsurePuuid()).Length == 0 || !LoadGameInfo()) return null;
+        var (state, id, map) = await CoreGame();
+        return state == true && id != null ? (id, map) : null;
+    }
+
+    /// <summary>True when Riot says the player is in a match, false when it says not, null when it couldn't be asked.</summary>
+    public async Task<bool?> InMatch() => (await CoreGame()).inMatch;
+
+    async Task<(bool? inMatch, string? id, string map)> CoreGame()
+    {
+        if ((await EnsurePuuid()).Length == 0 || !LoadGameInfo()) return (null, null, "");
         var (status, body) = await RemoteGet($"https://glz-{_region}-1.{_shard}.a.pvp.net/core-game/v1/players/{Puuid}");
-        if (status != 200) return null;
+        if (status == 404) return (false, null, "");
+        if (status != 200) return (null, null, "");
         using var doc = JsonDocument.Parse(body);
-        return doc.RootElement.TryGetProperty("MatchID", out var id) ? id.GetString() : null;
+        string? id = doc.RootElement.TryGetProperty("MatchID", out var i) ? i.GetString() : null;
+        if (id == null) return (true, null, "");
+        // The map is on the match itself.
+        var (ms, mb) = await RemoteGet($"https://glz-{_region}-1.{_shard}.a.pvp.net/core-game/v1/matches/{id}");
+        string map = "";
+        if (ms == 200)
+        {
+            try { using var md = JsonDocument.Parse(mb); map = md.RootElement.TryGetProperty("MapID", out var m) ? m.GetString() ?? "" : ""; } catch { }
+        }
+        return (true, id, map);
     }
 
     /// <summary>Most recent finished match, for when the live id was never caught.</summary>

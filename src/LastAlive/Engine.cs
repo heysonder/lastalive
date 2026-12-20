@@ -19,12 +19,24 @@ public class ClipInfo
     public DateTime? RecutUtc { get; set; }
 }
 
+/// <summary>A hotkey save that was cut while the match was still going.</summary>
+public class ManualCut
+{
+    public DateTime Bookmark { get; set; }
+    public string Name { get; set; } = "";
+    public DateTime StartUtc { get; set; }
+    public double Duration { get; set; }
+}
+
 public class SessionInfo
 {
     public string Id { get; set; } = "";
     public string Dir { get; set; } = "";
     public string Puuid { get; set; } = "";
     public string? MatchId { get; set; }
+    public string? MapId { get; set; }
+    public string Queue { get; set; } = "";
+    public List<ManualCut> Cuts { get; set; } = new();
     public DateTime StartedUtc { get; set; }
     public DateTime EndedUtc { get; set; }
     public List<Segment> Segments { get; set; } = new();
@@ -61,6 +73,8 @@ public class Engine
     int _encoderIdx, _failures, _notInGameTicks, _tick;
     int _exporting;
     bool _inRange;
+    string _queue = "";
+    bool? _lastInMatch;
 
     public event Action<string, string, bool>? Status; // headline, detail, recording
     public event Action<string>? Log;
@@ -140,19 +154,27 @@ public class Engine
             else if (p == null)
             {
                 valorantUp = false;
-                // No presence while the game is still open is usually a hiccup, not the end of the match.
-                inGame = _session != null && DisplayInfo.GameRunning ? null : false;
+                inGame = false;
                 idle = "Waiting for Valorant to open.";
+                if (_session != null && DisplayInfo.GameRunning)
+                {
+                    // Presence can stop answering mid-session. Ask Riot's match service instead, so the end of
+                    // the match is still noticed and clips don't wait until Valorant is closed.
+                    if (_tick % 3 == 0) { try { _lastInMatch = await _riot.InMatch(); } catch { _lastInMatch = null; } }
+                    inGame = _lastInMatch == false ? false : null;
+                    valorantUp = true;
+                }
             }
             else
             {
-                bool range = p.ProvisioningFlow.Equals("ShootingRange", StringComparison.OrdinalIgnoreCase);
-                _inRange = range;
-                inGame = p.LoopState == "INGAME" && !(range && !_s.RecordRange);
+                _lastInMatch = null;
+                if (p.Queue.Length > 0) { _queue = p.Queue; if (_session != null && _session.Queue.Length == 0) _session.Queue = p.Queue; }
+                // The Range is always recorded so hotkey saves work there. Nothing is kept unless the key is pressed.
+                _inRange = p.InRange;
+                inGame = p.LoopState == "INGAME";
                 idle = p.LoopState switch
                 {
                     "PREGAME" => "Agent select. Recording starts when the match loads.",
-                    "INGAME" => "In the Range. Not recording.",
                     _ => "In menus. Recording starts when a match loads.",
                 };
             }
@@ -194,10 +216,11 @@ public class Engine
         _session = new SessionInfo
         {
             Id = id, Dir = dir, Puuid = _riot.Puuid, StartedUtc = DateTime.UtcNow,
-            Fps = _s.Fps, Codec = _s.Codec, Qp = _s.Qp, IsRange = _inRange,
+            Fps = _s.Fps, Codec = _s.Codec, Qp = _s.Qp, IsRange = _inRange, Queue = _queue,
         };
         var started = _session;
         _ = Task.Run(async () => started.ClockAheadSeconds = await ClockCheck.AheadSeconds());
+        _lastInMatch = null;
         _encoders = null; _encoderIdx = 0; _failures = 0; _notInGameTicks = 0; _gaveUp = false;
         Say(_inRange ? $"In the Range. Recording; press {_s.ManualClipHotkey} to save a moment." : "Match detected. Recording.");
 
@@ -264,7 +287,12 @@ public class Engine
         if (_session == null) return;
         if (_session.MatchId == null && _tick % 3 == 0)
         {
-            try { _session.MatchId = await _riot.GetCurrentMatchId(); } catch { }
+            try
+            {
+                var cur = await _riot.GetCurrentMatch();
+                if (cur != null) { _session.MatchId = cur.Value.id; if (cur.Value.mapId.Length > 0) _session.MapId = cur.Value.mapId; }
+            }
+            catch { }
             if (_session.Puuid.Length == 0) _session.Puuid = _riot.Puuid;
         }
         if (_video != null && !_video.Exited) { if (_video.Seconds > 5) _failures = 0; return; }
@@ -298,10 +326,70 @@ public class Engine
     /// <summary>Marks "now" for a manual clip. False when nothing is being recorded.</summary>
     public bool Bookmark()
     {
-        if (_session == null) return false;
-        lock (_bookmarkGate) _session.Bookmarks.Add(DateTime.UtcNow);
-        Say($"Marked. The last {_s.ManualClipSeconds:0} s will be saved when this session ends.");
+        var s = _session; var v = _video; var a = _audio; var d = _display;
+        if (s == null) return false;
+        var now = DateTime.UtcNow;
+        lock (_bookmarkGate) s.Bookmarks.Add(now);
+        if (v != null && d != null && _ffmpeg != null)
+        {
+            Say($"Saved. Cutting the last {_s.ManualClipSeconds:0} s now.");
+            _ = Task.Run(() => CutNow(s, v, a, d, now));
+        }
+        else Say($"Saved. The last {_s.ManualClipSeconds:0} s will be cut when this match ends.");
         return true;
+    }
+
+    /// <summary>Cuts a hotkey save straight away from the recording in progress, so it can be watched mid-match.</summary>
+    async Task CutNow(SessionInfo s, VideoRecorder v, AudioRecorder? a, DisplayState d, DateTime mark)
+    {
+        Interlocked.Increment(ref _exporting);
+        try
+        {
+            await Task.Delay(4000); // let the encoder put those seconds on disk
+            if (_ffmpeg == null || !v.HasFrames || !File.Exists(v.OutputPath)) return; // cut when the match ends instead
+            var seg = new Segment
+            {
+                Path = v.OutputPath, StartUtc = v.StartUtc, Duration = v.Seconds,
+                CapW = d.Width, CapH = d.Height, NativeW = d.NativeWidth, NativeH = d.NativeHeight, StretchDetected = d.Stretched,
+            };
+            var loc = Timeline.Locate(new[] { seg }, mark.AddSeconds(-_s.ManualClipSeconds), mark, mark.AddSeconds(-1));
+            if (loc == null) return;
+            if (Aspect.Decide(_s.Aspect, seg).Kind == TransformKind.CropWide)
+            {
+                var (_, cd) = await Ffmpeg.Run(_ffmpeg, FfmpegArgs.CropDetect(seg.Path, loc.Offset), 30);
+                int? picture = FfmpegArgs.ParseCropHeight(cd);
+                if (picture != null) seg.HasBars = picture < seg.CapH * 0.9;
+            }
+            string map = s.IsRange ? "Range" : MatchData.MapNameOf(s.MapId ?? "");
+            string name = $"{s.StartedUtc.ToLocalTime():yyyy-MM-dd_HH-mm}_{map}_MARK_{mark.ToLocalTime():HH-mm-ss}";
+            string output = Path.Combine(_s.OutputFolder, name + ".mp4");
+            Directory.CreateDirectory(_s.OutputFolder);
+            string? audio = a?.StartUtc != null && File.Exists(a.Path) ? a.Path : null;
+            double audioOffset = audio != null ? (loc.StartUtc - a!.StartUtc!.Value).TotalSeconds : 0;
+            var transform = Aspect.Decide(_s.Aspect, seg);
+            var (code, outp) = await Ffmpeg.Run(_ffmpeg, FfmpegArgs.Clip(seg.Path, loc.Offset, audio, audioOffset, loc.Duration, transform, s.Encoder, s.Codec, s.Qp, s.Fps, output, growing: true), 120);
+            if (code != 0 && s.Encoder != EncoderKind.X264)
+                (code, outp) = await Ffmpeg.Run(_ffmpeg, FfmpegArgs.Clip(seg.Path, loc.Offset, audio, audioOffset, loc.Duration, transform, EncoderKind.X264, s.Codec, s.Qp, s.Fps, output, growing: true), 120);
+            if (code != 0) { Say($"Couldn't cut that save yet, it will be cut when the match ends: {Tail(outp)}"); return; }
+
+            string metaDir = MetaDir();
+            var info = new ClipInfo { Title = "Manual", Kind = "manual", Map = map, WhenUtc = loc.StartUtc, Duration = Math.Round(loc.Duration, 2) };
+            try { File.WriteAllText(Path.Combine(metaDir, name + ".json"), JsonSerializer.Serialize(info, Json)); } catch { }
+            await Ffmpeg.Run(_ffmpeg, FfmpegArgs.Thumbnail(output, loc.Duration / 2, Path.Combine(metaDir, name + ".jpg")), 60);
+            lock (_bookmarkGate) s.Cuts.Add(new ManualCut { Bookmark = mark, Name = name, StartUtc = loc.StartUtc, Duration = loc.Duration });
+            Say("Clip saved. It's on the Clips page now.");
+            ClipsChanged?.Invoke();
+        }
+        catch (Exception ex) { Say("Couldn't cut that save yet, it will be cut when the match ends: " + ex.Message); }
+        finally { Interlocked.Decrement(ref _exporting); }
+    }
+
+    string MetaDir()
+    {
+        string metaDir = Path.Combine(_s.OutputFolder, ".flick");
+        Directory.CreateDirectory(metaDir);
+        try { File.SetAttributes(metaDir, File.GetAttributes(metaDir) | FileAttributes.Hidden); } catch { }
+        return metaDir;
     }
 
     async Task StopSession(bool process)
@@ -377,7 +465,7 @@ public class Engine
                         var m = MatchData.Parse(json);
                         var start = DateTimeOffset.FromUnixTimeMilliseconds(m.GameStartMillis).UtcDateTime;
                         bool ours = s.MatchId != null || (start > s.StartedUtc.AddMinutes(-10) && start < s.EndedUtc);
-                        if (ours && m.Rounds.Count > 0)
+                        if (ours) // deathmatch records can come without rounds; a 200 is already the finished record
                         {
                             File.WriteAllText(cache, json);
                             return m;
@@ -386,7 +474,7 @@ public class Engine
                 }
             }
             catch { }
-            SetStatusIfIdle("Processing", "Waiting for Riot's match record…");
+            SetStatusIfIdle("Loading", "Waiting for Riot's match record…");
             await Task.Delay(8000);
         }
         return null;
@@ -408,7 +496,11 @@ public class Engine
             Directory.CreateDirectory(_s.OutputFolder);
             SetStatusIfIdle("Processing", "Finding your kills…");
 
-            var match = s.IsRange ? null : await LoadMatch(s); // the Range has no match record
+            bool allCut;
+            lock (_bookmarkGate) allCut = s.Bookmarks.All(b => s.Cuts.Any(c => c.Bookmark == b));
+            // Deathmatch without auto-clips only keeps hotkey saves. Once those are cut, Riot's record isn't needed.
+            bool skipMatch = !recut && s.Queue == "deathmatch" && !_s.AutoClipDeathmatch && allCut;
+            var match = s.IsRange || skipMatch ? null : await LoadMatch(s); // the Range has no match record
             if (s.IsRange && s.Bookmarks.Count == 0) { Say("Nothing was saved in the Range, so nothing is kept."); Prune(s); return; }
             string me = s.Puuid.Length > 0 ? s.Puuid : _riot.Puuid;
             string stamp = s.StartedUtc.ToLocalTime().ToString("yyyy-MM-dd_HH-mm");
@@ -455,21 +547,27 @@ public class Engine
                     jobs.Add((Wall(p.StartMs), Wall(p.EndMs), Wall(p.AnchorMs),
                         hasRounds ? $"{stamp}_{map}_R{p.Round + 1:00}_{p.Label}" : $"{stamp}_{map}_{p.Label}", p));
             }
+            else if (skipMatch) Say("Deathmatch: your saves were cut during the match.");
             else if (!s.IsRange) Say("Couldn't get the match record from Riot, so there's no kill timeline. Keeping the full recording instead.");
 
+            string metaDir = MetaDir();
             foreach (var b in s.Bookmarks)
             {
+                ManualCut? done;
+                lock (_bookmarkGate) done = s.Cuts.FirstOrDefault(c => c.Bookmark == b);
+                if (done != null && !recut)
+                {
+                    // Cut mid-match already. Now that the kills are known, mark them on it.
+                    if (gameStart != null) AddKills(done, match!, me, gameStart.Value, metaDir);
+                    continue;
+                }
                 DateTime from = b.AddSeconds(-_s.ManualClipSeconds), to = b; // ends at the key press, so the confirmation sound isn't in the clip
                 // A hotkey save still knows which kills happened inside it.
                 var plan = gameStart == null
                     ? ClipPlanner.Manual(null, me, 0, 0)
                     : ClipPlanner.Manual(match, me, (long)(from - gameStart.Value).TotalMilliseconds, (long)(to - gameStart.Value).TotalMilliseconds);
-                jobs.Add((from, to, b.AddSeconds(-1), $"{stamp}_{map}_MARK_{b.ToLocalTime():HH-mm-ss}", plan));
+                jobs.Add((from, to, b.AddSeconds(-1), done?.Name ?? $"{stamp}_{map}_MARK_{b.ToLocalTime():HH-mm-ss}", plan));
             }
-
-            string metaDir = Path.Combine(_s.OutputFolder, ".flick");
-            Directory.CreateDirectory(metaDir);
-            try { File.SetAttributes(metaDir, File.GetAttributes(metaDir) | FileAttributes.Hidden); } catch { }
 
             int n = 0;
             foreach (var j in jobs)
@@ -512,7 +610,7 @@ public class Engine
                 ClipsChanged?.Invoke();
             }
 
-            if (_s.KeepFullMatch || (match == null && !s.IsRange))
+            if (_s.KeepFullMatch || (match == null && !s.IsRange && !skipMatch))
             {
                 for (int i = 0; i < s.Segments.Count; i++)
                 {
@@ -540,6 +638,23 @@ public class Engine
             Interlocked.Decrement(ref _exporting);
             _processing.Release();
         }
+    }
+
+    void AddKills(ManualCut cut, MatchData match, string me, DateTime gameStart, string metaDir)
+    {
+        try
+        {
+            string side = Path.Combine(metaDir, cut.Name + ".json");
+            var info = File.Exists(side) ? JsonSerializer.Deserialize<ClipInfo>(File.ReadAllText(side)) ?? new ClipInfo() : new ClipInfo();
+            long fromMs = (long)(cut.StartUtc - gameStart).TotalMilliseconds, toMs = fromMs + (long)(cut.Duration * 1000);
+            var plan = ClipPlanner.Manual(match, me, fromMs, toMs);
+            info.Title = plan.Title;
+            info.Kills = plan.KillsMs.Select(ms => Math.Round(Math.Clamp((ms - fromMs) / 1000.0, 0, cut.Duration), 2)).ToList();
+            if (!match.HasRespawns && plan.Round >= 0) info.Round = plan.Round + 1;
+            File.WriteAllText(side, JsonSerializer.Serialize(info, Json));
+            ClipsChanged?.Invoke();
+        }
+        catch { }
     }
 
     static string Tail(string s)

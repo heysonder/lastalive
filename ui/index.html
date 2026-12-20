@@ -379,7 +379,6 @@ function renderSettings() {
       ${row("Seconds after a clutch", step("ClutchPostSeconds"))}
       ${row("Smallest clutch", step("MinClutchEnemies"))}
       ${row("Clip deathmatch", sw("AutoClipDeathmatch"), "Off: only hotkey saves")}
-      ${row("Record in the Range", sw("RecordRange"), "Hotkey saves only")}
       ${row("Keep the full match", sw("KeepFullMatch"))}
       ${row("Chime on hotkey", sw("HotkeySound"))}
       ${row("Shift clips", step("SyncOffsetSeconds"), "Raise it if kills land late")}
@@ -405,7 +404,7 @@ function renderSettings() {
 
 // ---------- status + activity ----------
 // One word up top. The sentence behind it is in Activity and the tooltip.
-const HEAD = { Ready: "Ready", Waiting: "Waiting", REC: "Recording", Processing: "Cutting", "Setting up": "Setup", Updating: "Updating", Closing: "Closing", "ffmpeg missing": "Error", "Not recording": "Error" };
+const HEAD = { Ready: "Ready", Waiting: "Waiting", REC: "Recording", Processing: "Cutting", Loading: "Loading", "Setting up": "Setup", Updating: "Updating", Closing: "Closing", "ffmpeg missing": "Error", "Not recording": "Error" };
 function renderStatus(st) {
   const word = st.recording && st.headline !== "Not recording" ? "Recording" : HEAD[st.headline] || "Ready";
   const cls = document.body.classList;

@@ -21,6 +21,7 @@
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="Vortice.DXGI" Version="3.6.2" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <Resource Include="Assets\icon.ico" />
     <EmbeddedResource Include="..\..\ui\index.html" LogicalName="ui/index.html" />
     <EmbeddedResource Include="..\..\ui\font\dm-sans.woff2" LogicalName="ui/font/dm-sans.woff2" />
     <EmbeddedResource Include="..\..\ui\font\jersey-10.woff2" LogicalName="ui/font/jersey-10.woff2" />

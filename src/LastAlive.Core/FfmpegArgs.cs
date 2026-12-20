@@ -62,13 +62,14 @@ public static class FfmpegArgs
         };
         a.AddRange(new[] { "-filter_complex", graph });
         a.AddRange(EncoderArgs(o.Encoder, o.Codec, o.Qp, o.Fps, live: true));
-        a.AddRange(new[] { "-f", "matroska", o.OutputPath });
+        // Short clusters keep the file readable while it grows, so a hotkey save can be cut mid-match.
+        a.AddRange(new[] { "-cluster_time_limit", "1000", "-f", "matroska", o.OutputPath });
         return a;
     }
 
     /// <summary>Cuts one clip, frame-accurate, with video and audio starting on the same instant.</summary>
     public static List<string> Clip(string video, double videoOffset, string? audio, double audioOffset, double duration,
-        VideoTransform transform, EncoderKind encoder, Codec codec, int qp, int fps, string output)
+        VideoTransform transform, EncoderKind encoder, Codec codec, int qp, int fps, string output, bool growing = false)
     {
         var a = new List<string> { "-hide_banner", "-loglevel", "error", "-y", "-ss", F(Math.Max(0, videoOffset)), "-i", video };
         bool hasAudio = audio != null;
@@ -76,6 +77,8 @@ public static class FfmpegArgs
         if (hasAudio)
         {
             if (audioOffset < 0) { lead = -audioOffset; audioOffset = 0; }
+            // A WAV still being written has no length in its header yet: read it to the end of the file.
+            if (growing) a.AddRange(new[] { "-ignore_length", "1" });
             a.AddRange(new[] { "-ss", F(audioOffset), "-i", audio! });
         }
         a.AddRange(new[] { "-t", F(duration), "-map", "0:v:0" });

@@ -31,14 +31,14 @@ public class MatchData
         ["Range"] = "Range",
     };
 
-    public string MapName
+    public string MapName => MapNameOf(MapId);
+
+    /// <summary>"/Game/Maps/Triad/Triad" becomes "Haven".</summary>
+    public static string MapNameOf(string mapId)
     {
-        get
-        {
-            var code = MapId.TrimEnd('/').Split('/').LastOrDefault() ?? "";
-            if (code.Length == 0) return "Valorant";
-            return MapNames.TryGetValue(code, out var n) ? n : code;
-        }
+        var code = (mapId ?? "").TrimEnd('/').Split('/').LastOrDefault() ?? "";
+        if (code.Length == 0) return "Valorant";
+        return MapNames.TryGetValue(code, out var n) ? n : code;
     }
 
     /// <summary>Modes where players respawn, so "last alive" means nothing.</summary>
