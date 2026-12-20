@@ -13,6 +13,31 @@ public partial class App : Application
     public static Settings Settings { get; private set; } = new();
 
     Mutex? _single;
+    static readonly object LogGate = new();
+
+    static string LogPath => Path.Combine(DataDir, "activity.log");
+
+    /// <summary>Keeps the activity log on disk too, so a problem can still be read after the app has closed or crashed.</summary>
+    public static void WriteLog(string message)
+    {
+        try
+        {
+            lock (LogGate)
+            {
+                Directory.CreateDirectory(DataDir);
+                var info = new FileInfo(LogPath);
+                if (info.Exists && info.Length > 2_000_000) File.Move(LogPath, LogPath + ".1", true);
+                File.AppendAllText(LogPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {message}\n");
+            }
+        }
+        catch { }
+    }
+
+    static void Crashed(string where, object? error)
+    {
+        try { File.AppendAllText(Path.Combine(DataDir, "crash.log"), $"{DateTime.Now} ({where}): {error}\n\n"); } catch { }
+        WriteLog($"Unexpected error ({where}): {(error as Exception)?.Message ?? error}");
+    }
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -39,9 +64,13 @@ public partial class App : Application
         if (Settings.Fps is not (60 or 120 or 240 or 360 or 480)) Settings.Fps = 60;
         DispatcherUnhandledException += (_, args) =>
         {
-            try { File.AppendAllText(Path.Combine(DataDir, "crash.log"), $"{DateTime.Now}: {args.Exception}\n\n"); } catch { }
+            Crashed("window", args.Exception);
             args.Handled = true;
         };
+        // Errors on background threads (audio, ffmpeg readers) would otherwise close the app without a trace.
+        AppDomain.CurrentDomain.UnhandledException += (_, args) => Crashed("background", args.ExceptionObject);
+        TaskScheduler.UnobservedTaskException += (_, args) => { Crashed("task", args.Exception); args.SetObserved(); };
+        WriteLog($"Last Alive {Updater.Current} started.");
         base.OnStartup(e);
     }
 

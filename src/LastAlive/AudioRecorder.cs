@@ -48,6 +48,18 @@ public sealed class AudioRecorder : IDisposable
         long slack = rate * 150L / 1000; // normal delivery jitter
         _capture.DataAvailable += (_, e) =>
         {
+            try { Write(e, rate, block, slack); }
+            catch (Exception ex) { Failed ??= ex.Message; } // disk full, device gone: keep the app and the video alive
+        };
+        _capture.RecordingStopped += (_, e) => { if (e.Exception != null) Failed ??= e.Exception.Message; };
+        _capture.StartRecording();
+    }
+
+    /// <summary>Why audio stopped part way, if it did.</summary>
+    public string? Failed { get; private set; }
+
+    void Write(WaveInEventArgs e, int rate, int block, long slack)
+    {
             lock (_gate)
             {
                 if (_writer == null || e.BytesRecorded == 0) return;
@@ -86,8 +98,6 @@ public sealed class AudioRecorder : IDisposable
                     try { System.IO.File.AppendAllText(Path + ".timing.csv", FormattableString.Invariant($"{nowUtc:O},{(double)_written / rate:0.000},{FilledSeconds:0.000},{TrimmedSeconds:0.000}\n")); } catch { }
                 }
             }
-        };
-        _capture.StartRecording();
     }
 
     public void Dispose()

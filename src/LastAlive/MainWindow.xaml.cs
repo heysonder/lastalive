@@ -20,7 +20,7 @@ public partial class MainWindow : Window
 {
     readonly Settings _s = App.Settings;
     readonly Engine _engine;
-    readonly CancellationTokenSource _cts = new();
+    CancellationTokenSource _cts = new();
     readonly List<string> _log = new();
     Task? _run;
     bool _closing, _closed, _pageReady;
@@ -138,10 +138,14 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            // Couldn't swap the file (read-only folder, antivirus). Carry on with this version.
-            _closing = false;
+            // Couldn't swap the file (read-only folder, antivirus). Carry on with this version, and drop the
+            // download so this isn't retried (and the engine restarted) every 10 seconds.
             _engine.Note("Couldn't install the update: " + ex.Message);
-            _run = Task.Run(() => _engine.Run(CancellationToken.None));
+            Updater.DiscardPending();
+            _cts = new CancellationTokenSource();
+            var token = _cts.Token;
+            _run = Task.Run(() => _engine.Run(token));
+            _closing = false;
             RegisterHotkey();
         }
     }

@@ -63,6 +63,11 @@ public static class Updater
 
     public static bool HasPending => Exe.Length > 0 && File.Exists(Pending);
 
+    public static void DiscardPending()
+    {
+        try { File.Delete(Pending); } catch { }
+    }
+
     /// <summary>Swaps the downloaded build in and starts it. A running exe can be renamed, so this works in place.</summary>
     public static void ApplyAndRestart()
     {

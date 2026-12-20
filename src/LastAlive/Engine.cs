@@ -46,7 +46,11 @@ public class Engine
     readonly Settings _s;
     readonly RiotClient _riot = new();
     readonly SemaphoreSlim _processing = new(1, 1);
+    /// <summary>Session folders recorded but not cut yet. Pruning leaves them alone.</summary>
+    readonly HashSet<string> _waiting = new();
+    readonly object _bookmarkGate = new();
     string? _ffmpeg;
+    bool _gaveUp;
 
     // live recording state
     SessionInfo? _session;
@@ -71,7 +75,11 @@ public class Engine
     public void Note(string message) => Say(message);
     string SessionsRoot => Path.Combine(_s.OutputFolder, ".sessions");
 
-    void Say(string msg) => Log?.Invoke($"{DateTime.Now:HH:mm:ss}  {msg}");
+    void Say(string msg)
+    {
+        Log?.Invoke($"{DateTime.Now:HH:mm:ss}  {msg}");
+        App.WriteLog(msg);
+    }
     void SetStatus(string headline, string detail) => Status?.Invoke(headline, detail, _session != null);
 
     public async Task Run(CancellationToken ct)
@@ -166,7 +174,8 @@ public class Engine
         {
             var d = _display;
             string shape = d == null ? "" : $", {d.Width} × {d.Height}";
-            SetStatus("REC", $"{_s.Fps} fps{shape}, {TimeSpan.FromSeconds(_video?.Seconds ?? 0):mm\\:ss} so far");
+            if (_gaveUp) SetStatus("Not recording", "Capture failed. See Activity for the error.");
+            else SetStatus("REC", $"{_s.Fps} fps{shape}, {TimeSpan.FromSeconds(_video?.Seconds ?? 0):mm\\:ss} so far");
         }
         else if (Volatile.Read(ref _exporting) > 0) { /* processing owns the status line */ }
         else SetStatus("Ready", idle);
@@ -186,7 +195,7 @@ public class Engine
         };
         var started = _session;
         _ = Task.Run(async () => started.ClockAheadSeconds = await ClockCheck.AheadSeconds());
-        _encoders = null; _encoderIdx = 0; _failures = 0; _notInGameTicks = 0;
+        _encoders = null; _encoderIdx = 0; _failures = 0; _notInGameTicks = 0; _gaveUp = false;
         Say(_inRange ? $"In the Range. Recording; press {_s.ManualClipHotkey} to save a moment." : "Match detected. Recording.");
 
         try
@@ -257,6 +266,7 @@ public class Engine
         }
         if (_video != null && !_video.Exited) { if (_video.Seconds > 5) _failures = 0; return; }
 
+        string err0 = _video?.LastError ?? "";
         if (_video != null)
         {
             bool neverWorked = !_video.HasFrames;
@@ -275,13 +285,18 @@ public class Engine
             else Say("Capture was interrupted (display changed) — continuing in a new file.");
         }
         if (_failures < 40) await StartSegment();
+        else if (!_gaveUp)
+        {
+            _gaveUp = true;
+            Say("Capture keeps failing, so this match isn't being recorded. Last error: " + err0);
+        }
     }
 
     /// <summary>Marks "now" for a manual clip. False when nothing is being recorded.</summary>
     public bool Bookmark()
     {
         if (_session == null) return false;
-        _session.Bookmarks.Add(DateTime.UtcNow);
+        lock (_bookmarkGate) _session.Bookmarks.Add(DateTime.UtcNow);
         Say($"Marked. The last {_s.ManualClipSeconds:0} s will be saved when this session ends.");
         return true;
     }
@@ -299,7 +314,8 @@ public class Engine
             _audio.Dispose();
             // A line of evidence for sync problems: how much repair the audio needed.
             Say($"Audio: {_audio.Format}. Filled {_audio.FilledSeconds:0.0} s of gaps, trimmed {_audio.TrimmedSeconds:0.0} s"
-                + (_audio.KeepAliveFailed ? ", keep-alive stream failed." : "."));
+                + (_audio.KeepAliveFailed ? ", keep-alive stream failed." : ".")
+                + (_audio.Failed != null ? $" Audio stopped part way: {_audio.Failed}" : ""));
             if (_audio.StartUtc != null && File.Exists(_audio.Path)) { s.AudioPath = _audio.Path; s.AudioStartUtc = _audio.StartUtc; }
             _audio = null;
         }
@@ -307,13 +323,19 @@ public class Engine
         _session = null;
         Save(s);
         Say($"{(s.IsRange ? "Left the Range" : "Match over")}. {s.Segments.Sum(x => x.Duration) / 60:0.0} min recorded.");
-        if (process) _ = Task.Run(() => Process(s));
+        if (process)
+        {
+            lock (_waiting) _waiting.Add(s.Dir);
+            _ = Task.Run(() => Process(s));
+        }
     }
 
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
-    static void Save(SessionInfo s)
+    void Save(SessionInfo s)
     {
-        try { File.WriteAllText(Path.Combine(s.Dir, "session.json"), JsonSerializer.Serialize(s, Json)); } catch { }
+        string json;
+        lock (_bookmarkGate) json = JsonSerializer.Serialize(s, Json);
+        try { File.WriteAllText(Path.Combine(s.Dir, "session.json"), json); } catch { }
     }
 
     public Task ReprocessLast() => Task.Run(async () =>
@@ -511,6 +533,7 @@ public class Engine
         catch (Exception ex) { Say("Processing failed: " + ex.Message); }
         finally
         {
+            lock (_waiting) _waiting.Remove(s.Dir);
             Interlocked.Decrement(ref _exporting);
             _processing.Release();
         }
@@ -533,6 +556,7 @@ public class Engine
             foreach (var d in dirs.Skip(keep))
             {
                 if (d == _session?.Dir) continue;
+                lock (_waiting) if (_waiting.Contains(d)) continue;
                 try { Directory.Delete(d, true); } catch { }
             }
         }
