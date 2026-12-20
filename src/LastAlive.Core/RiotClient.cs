@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace LastAlive.Core;
 
-public record Presence(string LoopState, string ProvisioningFlow, string Queue = "", string Map = "")
+public record Presence(string LoopState, string ProvisioningFlow, string Queue = "", string Map = "", string Raw = "")
 {
     public bool InRange => ProvisioningFlow.Equals("ShootingRange", StringComparison.OrdinalIgnoreCase)
         || Map.EndsWith("/Range", StringComparison.OrdinalIgnoreCase);
@@ -111,7 +111,7 @@ public class RiotClient
                     : root.TryGetProperty("queueId", out var q2) && q2.ValueKind == JsonValueKind.String ? q2.GetString() ?? "" : "";
                 string map = src.TryGetProperty("matchMap", out var mm) && mm.ValueKind == JsonValueKind.String ? mm.GetString() ?? ""
                     : root.TryGetProperty("matchMap", out var mm2) && mm2.ValueKind == JsonValueKind.String ? mm2.GetString() ?? "" : "";
-                if (state.Length > 0) return new Presence(state, flow, queue, map);
+                if (state.Length > 0) return new Presence(state, flow, queue, map, root.GetRawText());
             }
             catch { }
         }

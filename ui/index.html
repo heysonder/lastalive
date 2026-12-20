@@ -405,7 +405,7 @@ function renderSettings() {
       ${row("Keep the full match", sw("KeepFullMatch"))}
       ${row("Chime on hotkey", sw("HotkeySound"))}
       ${row("Shift clips", step("SyncOffsetSeconds"), "Raise it if kills land late")}
-      ${row("Debug file", `<button class="btn" data-send="debug">Make</button>`, "For timing problems")}
+      ${row("Debug file", `<button class="btn" data-send="debug">Make</button>`, "Everything needed to look into a problem")}
     </div>
   </div>`);
   s.addEventListener("click", e => {
@@ -461,6 +461,7 @@ function onMessage(m) {
   else if (m.type === "display") { display = m.display; renderSettings(); }
   else if (m.type === "clips") { clips = m.clips; renderClips(); }
   else if (m.type === "recut") { show("clips"); toast(m.count ? `Re-cut done. ${m.count} clip${m.count === 1 ? "" : "s"} replaced, tagged Re-cut.` : "Re-cut found nothing to replace."); }
+  else if (m.type === "debug") { const b = document.querySelector('[data-send="debug"]'); if (b) { b.disabled = m.busy; b.textContent = m.busy ? "Making…" : "Make"; } if (m.busy) toast("Making the debug file. Takes about a minute."); }
   else if (m.type === "log") { logLines.push(m.line); if (logLines.length > 400) logLines.shift(); renderLog(); }
 }
 if (host) { host.addEventListener("message", e => onMessage(e.data)); send({ type: "ready" }); }

@@ -149,6 +149,7 @@ public sealed class VideoRecorder
 
     public string OutputPath { get; }
     public string GpuPriority { get; } = "normal";
+    int _errLines;
     public double Seconds { get; private set; }
     public long Frames { get; private set; }
     public DateTime StartUtc => _startEstimate ?? _spawned;
@@ -167,6 +168,8 @@ public sealed class VideoRecorder
         foreach (var a in args) psi.ArgumentList.Add(a);
         _proc = Process.Start(psi)!;
         ChildJob.Adopt(_proc);
+        // The recorder's own warnings (dropped frames, capture errors) next to the segment, for the debug file.
+        try { File.AppendAllText(outputPath + ".ffmpeg.log", $"{DateTime.UtcNow:O} ffmpeg {string.Join(' ', args)}\n"); } catch { }
         try { _proc.PriorityClass = ProcessPriorityClass.High; } catch { }
         GpuPriority = Ffmpeg.RaiseGpuPriority(_proc);
 
@@ -191,6 +194,7 @@ public sealed class VideoRecorder
         {
             if (string.IsNullOrWhiteSpace(e.Data)) return;
             lock (_errors) { _errors.Add(e.Data.Trim()); if (_errors.Count > 20) _errors.RemoveAt(0); }
+            if (_errLines++ < 2000) try { File.AppendAllText(OutputPath + ".ffmpeg.log", $"{DateTime.UtcNow:O} {e.Data.Trim()}\n"); } catch { }
         };
         _proc.BeginOutputReadLine();
         _proc.BeginErrorReadLine();

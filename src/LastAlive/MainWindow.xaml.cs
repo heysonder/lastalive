@@ -378,11 +378,15 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Packs what is needed to work out a timing problem into one zip in the clips folder:
-    /// the last session's timing records and match record, the settings, the activity log, and two of its clips.
+    /// Packs everything needed to work out a problem into one zip in the clips folder: the last sessions'
+    /// timing, match, presence and recorder records, app and Valorant logs, Valorant's settings, this PC's
+    /// graphics details, and up to three clips.
     /// </summary>
     async Task ExportDebug()
     {
+        if (_exportingDebug) return;
+        _exportingDebug = true;
+        Post(new { type = "debug", busy = true });
         string zipPath = Path.Combine(_s.OutputFolder, "LastAlive-debug.zip");
         var log = _log.ToList();
         try
@@ -408,13 +412,57 @@ public partial class MainWindow : Window
                 }
                 catch { }
 
+                void AddShared(string file, string name)
+                {
+                    try
+                    {
+                        using var src = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                        using var dst = zip.CreateEntry(name).Open();
+                        src.CopyTo(dst);
+                    }
+                    catch { }
+                }
+                // Valorant's earlier logs (it keeps a few backups) and its settings: frame rate cap, fullscreen mode.
+                try
+                {
+                    string logs = Path.GetDirectoryName(RiotClient.GameLogPath)!;
+                    foreach (var f in new DirectoryInfo(logs).GetFiles("ShooterGame-backup-*.log").OrderByDescending(f => f.LastWriteTimeUtc).Take(3))
+                        AddShared(f.FullName, "game/" + f.Name);
+                    string config = Path.Combine(Path.GetDirectoryName(logs)!, "Config");
+                    int n = 0;
+                    foreach (var f in new DirectoryInfo(config).GetFiles("GameUserSettings.ini", SearchOption.AllDirectories).OrderByDescending(f => f.LastWriteTimeUtc).Take(3))
+                        AddShared(f.FullName, $"game/settings{++n}-GameUserSettings.ini");
+                }
+                catch { }
+
+                // This PC: Windows, graphics card and driver, displays and refresh rates.
+                try
+                {
+                    var sys = zip.CreateEntry("system.txt");
+                    using (var w = new StreamWriter(sys.Open()))
+                    {
+                        w.WriteLine($"Last Alive {typeof(App).Assembly.GetName().Version}");
+                        w.WriteLine($"Windows {Environment.OSVersion.Version}, {Environment.ProcessorCount} CPU threads, {GC.GetGCMemoryInfo().TotalAvailableMemoryBytes >> 20} MB memory");
+                        w.WriteLine($"Admin: {new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent()).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator)}");
+                    }
+                    string dx = Path.Combine(Path.GetTempPath(), "LastAlive-dxdiag.txt");
+                    try { File.Delete(dx); } catch { }
+                    using var p = Process.Start(new ProcessStartInfo("dxdiag", $"/t \"{dx}\"") { UseShellExecute = false, CreateNoWindow = true });
+                    if (p != null && p.WaitForExit(60_000) && File.Exists(dx)) Add(dx, "dxdiag.txt");
+                }
+                catch { }
+
+                // The last three sessions' records, newest first; the newest also gives its clips.
                 string root = Path.Combine(_s.OutputFolder, ".sessions");
-                string? session = Directory.Exists(root)
-                    ? Directory.GetDirectories(root).OrderByDescending(d => d).FirstOrDefault(d => File.Exists(Path.Combine(d, "session.json")))
-                    : null;
+                var sessions = Directory.Exists(root)
+                    ? Directory.GetDirectories(root).OrderByDescending(d => d).Where(d => File.Exists(Path.Combine(d, "session.json"))).Take(3).ToList()
+                    : new List<string>();
+                for (int i = 0; i < sessions.Count; i++)
+                    foreach (var f in Directory.GetFiles(sessions[i]))
+                        if (f.EndsWith(".json") || f.EndsWith(".csv") || f.EndsWith(".log"))
+                            AddShared(f, (i == 0 ? "session/" : $"older/{Path.GetFileName(sessions[i])}/") + Path.GetFileName(f));
+                string? session = sessions.FirstOrDefault();
                 if (session == null) return;
-                foreach (var f in Directory.GetFiles(session))
-                    if (f.EndsWith(".json") || f.EndsWith(".csv") || f.EndsWith(".log")) Add(f, "session/" + Path.GetFileName(f));
 
                 // Clip names begin with the session's start time, to the minute.
                 string id = Path.GetFileName(session);
@@ -426,8 +474,8 @@ public partial class MainWindow : Window
                     string side = Path.Combine(meta, Path.GetFileNameWithoutExtension(c.Name) + ".json");
                     if (File.Exists(side)) Add(side, "clips/" + Path.GetFileName(side));
                 }
-                long budget = 200L << 20;
-                foreach (var c in clips.Take(2))
+                long budget = 300L << 20;
+                foreach (var c in clips.Take(3))
                 {
                     if (c.Length > budget) break;
                     budget -= c.Length;
@@ -440,7 +488,13 @@ public partial class MainWindow : Window
         {
             MessageBox.Show("Couldn't make the debug file: " + ex.Message, "Last Alive");
         }
+        finally
+        {
+            _exportingDebug = false;
+            Post(new { type = "debug", busy = false });
+        }
     }
+    bool _exportingDebug;
 
     static readonly HashSet<string> PageSettable = new()
     {

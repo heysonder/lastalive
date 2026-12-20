@@ -66,6 +66,8 @@ public class Engine
 
     // live recording state
     SessionInfo? _session;
+    string _lastRaw = "";
+    int _presenceRows;
     AudioRecorder? _audio;
     VideoRecorder? _video;
     DisplayState? _display;
@@ -182,6 +184,13 @@ public class Engine
                     // service is the second opinion, so recording neither stops nor fails to start.
                     if (_tick % 3 == 0 || _lastInMatch == null) { try { _lastInMatch = await _riot.InMatch(); } catch { _lastInMatch = null; } }
                 }
+                if (_session != null && p.Raw != _lastRaw && _presenceRows < 3000)
+                {
+                    // What Riot says each moment of the match (state, score), on this PC's clock: a second
+                    // record of when rounds end, for checking where clips land.
+                    _lastRaw = p.Raw; _presenceRows++;
+                    try { File.AppendAllText(Path.Combine(_session.Dir, "presence.log"), $"{DateTime.UtcNow:O}\t{p.Raw}\n"); } catch { }
+                }
                 if (p.Queue.Length > 0) { _queue = p.Queue; if (_session != null && _session.Queue.Length == 0) _session.Queue = p.Queue; }
                 // The Range is always recorded so hotkey saves work there. Nothing is kept unless the key is pressed.
                 _inRange = p.InRange;
@@ -228,6 +237,7 @@ public class Engine
         Directory.CreateDirectory(dir);
         try { File.SetAttributes(SessionsRoot, File.GetAttributes(SessionsRoot) | FileAttributes.Hidden); } catch { }
 
+        _lastRaw = ""; _presenceRows = 0;
         _session = new SessionInfo
         {
             Id = id, Dir = dir, Puuid = _riot.Puuid, StartedUtc = DateTime.UtcNow,
