@@ -9,6 +9,24 @@ namespace LastAlive;
 
 public static class Ffmpeg
 {
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    static extern int D3DKMTSetProcessSchedulingPriorityClass(IntPtr process, int priority);
+
+    /// <summary>
+    /// An uncapped game takes the whole GPU and the capture only gets frames in between (seconds of nothing).
+    /// Ask Windows to schedule the recorder's GPU work ahead of the game, as OBS does. Realtime needs admin; high doesn't.
+    /// </summary>
+    public static string RaiseGpuPriority(Process p)
+    {
+        try
+        {
+            if (D3DKMTSetProcessSchedulingPriorityClass(p.Handle, 5) == 0) return "realtime";
+            if (D3DKMTSetProcessSchedulingPriorityClass(p.Handle, 4) == 0) return "high";
+        }
+        catch { }
+        return "normal";
+    }
+
     static readonly string[] DownloadUrls =
     {
         "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip",
@@ -130,6 +148,7 @@ public sealed class VideoRecorder
     DateTime _lastRow;
 
     public string OutputPath { get; }
+    public string GpuPriority { get; } = "normal";
     public double Seconds { get; private set; }
     public long Frames { get; private set; }
     public DateTime StartUtc => _startEstimate ?? _spawned;
@@ -148,7 +167,8 @@ public sealed class VideoRecorder
         foreach (var a in args) psi.ArgumentList.Add(a);
         _proc = Process.Start(psi)!;
         ChildJob.Adopt(_proc);
-        try { _proc.PriorityClass = ProcessPriorityClass.AboveNormal; } catch { }
+        try { _proc.PriorityClass = ProcessPriorityClass.High; } catch { }
+        GpuPriority = Ffmpeg.RaiseGpuPriority(_proc);
 
         _proc.OutputDataReceived += (_, e) =>
         {

@@ -107,7 +107,15 @@ public class Engine
             }
             catch (OperationCanceledException) { break; }
             catch (Exception ex) { Say("Error: " + ex.Message); }
-            try { await Task.Delay(2000, ct); } catch { break; }
+            try
+            {
+                for (int i = 0; i < 8; i++)
+                {
+                    await Task.Delay(250, ct);
+                    if (_session != null && _video != null && _video.Exited) break; // capture dropped: restart it now
+                }
+            }
+            catch { break; }
         }
         if (_session != null) await StopSession(process: false);
     }
@@ -167,11 +175,18 @@ public class Engine
             }
             else
             {
-                _lastInMatch = null;
+                if (p.LoopState is "INGAME" or "PREGAME") _lastInMatch = null;
+                else if (_session != null || _tick % 3 == 0)
+                {
+                    // Presence has claimed "menus" for minutes in the middle of a deathmatch. Riot's match
+                    // service is the second opinion, so recording neither stops nor fails to start.
+                    if (_tick % 3 == 0 || _lastInMatch == null) { try { _lastInMatch = await _riot.InMatch(); } catch { _lastInMatch = null; } }
+                }
                 if (p.Queue.Length > 0) { _queue = p.Queue; if (_session != null && _session.Queue.Length == 0) _session.Queue = p.Queue; }
                 // The Range is always recorded so hotkey saves work there. Nothing is kept unless the key is pressed.
                 _inRange = p.InRange;
-                inGame = p.LoopState == "INGAME";
+                inGame = p.LoopState == "INGAME" || _lastInMatch == true;
+                if (!inGame.Value && _session != null && _lastInMatch == null) inGame = null; // couldn't ask: don't end on presence alone
                 idle = p.LoopState switch
                 {
                     "PREGAME" => "Agent select. Recording starts when the match loads.",
@@ -258,7 +273,7 @@ public class Engine
         _session.Encoder = enc;
         string path = Path.Combine(_session.Dir, $"seg{_session.Segments.Count + 1:00}_{DateTime.Now:HHmmss}.mkv");
         _video = new VideoRecorder(_ffmpeg, FfmpegArgs.Record(new RecordOptions(d.AdapterIndex, d.OutputIndex, _s.Fps, enc, _s.Codec, _s.Qp, path)), path);
-        Say($"Capturing {d.Describe()} at {_s.Fps} fps with {FfmpegArgs.EncoderName(enc, _s.Codec)}.");
+        Say($"Capturing {d.Describe()} at {_s.Fps} fps with {FfmpegArgs.EncoderName(enc, _s.Codec)}, GPU priority {_video.GpuPriority}.");
         if (d.RefreshHz > 0 && d.RefreshHz < _s.Fps)
             Say($"Your display runs at {d.RefreshHz} Hz, so {_s.Fps} fps will contain repeated frames.");
         if (enc == EncoderKind.X264)
@@ -397,6 +412,8 @@ public class Engine
         var s = _session;
         if (s == null) return;
         if (_video != null) await _video.Stop();
+        if (_video != null && _video.Seconds > 10 && _video.Frames / _video.Seconds < _s.Fps * 0.5)
+            Say("The game left too little GPU for recording, so clips will stutter. Cap Valorant's frame rate (Video > General > Limit FPS) a little below what it reaches now.");
         if (_video != null)
             Say($"Video: {_video.Seconds:0.0} s in the file over {(DateTime.UtcNow - _video.StartUtc).TotalSeconds:0.0} s of real time, {(_video.Seconds > 0 ? _video.Frames / _video.Seconds : 0):0} fps actually captured (asked for {_s.Fps}).");
         CloseSegment();
