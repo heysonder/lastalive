@@ -122,11 +122,13 @@ public class Engine
         _tick++;
         bool? inGame; // null = couldn't tell this tick
         string idle;
+        bool valorantUp = true;
 
         if (!RiotClient.RiotClientRunning)
         {
             _riot.Forget();
             inGame = false;
+            valorantUp = false;
             idle = "Waiting for Valorant to open.";
         }
         else
@@ -134,9 +136,10 @@ public class Engine
             Presence? p = null;
             bool failed = false;
             try { p = await _riot.GetPresence(); } catch { failed = true; }
-            if (failed) { inGame = null; idle = "Waiting for Valorant to open."; }
+            if (failed) { inGame = null; idle = "Waiting for Valorant to open."; valorantUp = false; }
             else if (p == null)
             {
+                valorantUp = false;
                 // No presence while the game is still open is usually a hiccup, not the end of the match.
                 inGame = _session != null && DisplayInfo.GameRunning ? null : false;
                 idle = "Waiting for Valorant to open.";
@@ -178,7 +181,7 @@ public class Engine
             else SetStatus("REC", $"{_s.Fps} fps{shape}, {TimeSpan.FromSeconds(_video?.Seconds ?? 0):mm\\:ss} so far");
         }
         else if (Volatile.Read(ref _exporting) > 0) { /* processing owns the status line */ }
-        else SetStatus("Ready", idle);
+        else SetStatus(valorantUp ? "Ready" : "Waiting", idle);
     }
 
     async Task StartSession()

@@ -7,3 +7,5 @@ ui/mockups/
 ui/font/*
 !ui/font/dm-sans.woff2
 !ui/font/OFL.txt
+!ui/font/jersey-10.woff2
+!ui/font/jersey-10-OFL.txt

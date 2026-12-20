@@ -12,6 +12,8 @@ public enum QualityPreset { Standard, High, Insane }
 public class Settings
 {
     public string OutputFolder { get; set; } = "";
+    /// <summary>Look of the window: Clean or Pixel.</summary>
+    public string Style { get; set; } = "Clean";
     public int Fps { get; set; } = 60;
     public QualityPreset Quality { get; set; } = QualityPreset.High;
     public Codec Codec { get; set; } = Codec.H264;

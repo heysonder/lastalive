@@ -23,5 +23,6 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
     <EmbeddedResource Include="..\..\ui\index.html" LogicalName="ui/index.html" />
     <EmbeddedResource Include="..\..\ui\font\dm-sans.woff2" LogicalName="ui/font/dm-sans.woff2" />
+    <EmbeddedResource Include="..\..\ui\font\jersey-10.woff2" LogicalName="ui/font/jersey-10.woff2" />
   </ItemGroup>
 </Project>

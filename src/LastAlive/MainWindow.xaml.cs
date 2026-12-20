@@ -172,7 +172,7 @@ public partial class MainWindow : Window
         try
         {
             ExtractUi();
-            Web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(24, 24, 37);
+            Web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(29, 32, 37);
             var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(App.DataDir, "webview"));
             await Web.EnsureCoreWebView2Async(env);
             var core = Web.CoreWebView2;
@@ -433,7 +433,7 @@ public partial class MainWindow : Window
 
     static readonly HashSet<string> PageSettable = new()
     {
-        "Fps", "Quality", "Codec", "Aspect", "RecordAudio", "ClipKills", "ClipClutches", "MinKillsPerClip",
+        "Style", "Fps", "Quality", "Codec", "Aspect", "RecordAudio", "ClipKills", "ClipClutches", "MinKillsPerClip",
         "KillPreSeconds", "KillPostSeconds", "KillMergeGapSeconds", "ClutchPreSeconds", "ClutchPostSeconds", "MinClutchEnemies", "AutoClipDeathmatch",
         "KeepFullMatch", "RecordRange", "HotkeySound", "SyncOffsetSeconds", "ManualClipHotkey", "ManualClipSeconds", "StartWithWindows",
     };
@@ -491,9 +491,9 @@ public partial class MainWindow : Window
             if (Hwnd == IntPtr.Zero) return;
             int on = 1;
             DwmSetWindowAttribute(Hwnd, 20 /* dark mode */, ref on, sizeof(int));
-            int caption = 0x00251818; // COLORREF is 0x00BBGGRR
+            int caption = 0x0025201D; // COLORREF is 0x00BBGGRR
             DwmSetWindowAttribute(Hwnd, 35 /* caption color */, ref caption, sizeof(int));
-            int text = 0x00F4D6CD;
+            int text = 0x00F8F5F3;
             DwmSetWindowAttribute(Hwnd, 36 /* text color */, ref text, sizeof(int));
         }
         catch { }

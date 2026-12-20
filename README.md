@@ -19,7 +19,7 @@ Valorant auto-clipper for Windows. Records every match and cuts a clip for each 
 
 ## Look
 
-The window is a web page: `ui/index.html`. Open that file in any browser to see it with sample data (`?rec` shows the recording state, `?empty` the first run, `?settings` the settings page). Edit it, refresh, then `./build.sh` puts it in the exe.
+The window is a web page: `ui/index.html`. Open that file in any browser to see it with sample data (`?rec` shows the recording state, `?empty` the first run, `?settings` the settings page, `?pixel` the Pixel style). Edit it, refresh, then `./build.sh` puts it in the exe.
 
 ## Updates
 
@@ -33,6 +33,6 @@ Every push to `main` builds a release (`.github/workflows/release.yml`). A runni
 
 The app icon is drawn by `tools/make_icon.py`.
 
-The interface font is DM Sans, used under the SIL Open Font License 1.1 (`ui/font/OFL.txt`).
+The interface fonts are DM Sans (Clean) and Jersey 10 (Pixel), both under the SIL Open Font License 1.1 (`ui/font/OFL.txt`, `ui/font/jersey-10-OFL.txt`).
 
 Last Alive isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
